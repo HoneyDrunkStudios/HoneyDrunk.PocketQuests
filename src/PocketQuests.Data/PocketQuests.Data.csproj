@@ -5,7 +5,8 @@
     <PackageReference Include="HoneyDrunk.Data.EntityFramework" Version="0.8.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="11.0.0" />
     <!-- SqlClient 7 separates Entra authentication from the core driver. -->
-    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="7.1.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Data.SqlClient.Extensions.Azure" Version="8.0.0" />
     <!-- Match net11 so the patched PKCS asset wins over the ASP.NET shared framework. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
   </ItemGroup>
