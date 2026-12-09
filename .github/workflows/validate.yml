@@ -46,7 +46,7 @@ jobs:
           # The repository retains its normal latestPatch build resolution.
           # SqlPackage 170.5.96 requires its .NET 10 runtime alongside the app SDK.
           dotnet-version: |
-            10.0.404
+            10.0.405
             ${{ steps.dotnet_version.outputs.version }}
       - uses: actions/setup-node@v5
         with:
