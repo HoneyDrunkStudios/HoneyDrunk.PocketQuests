@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: HoneyDrunkStudios/HoneyDrunk.Identity
-          ref: 6e46977163da31949ce3b3d3bc833e69438bfec4
+          ref: 896a9f78279c0ce60fa09cc51f62eebaed364195
           path: identity
       - name: Read the declared SDK baseline
         id: dotnet_version
