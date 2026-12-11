@@ -5,8 +5,8 @@
     <UserSecretsId>pocketquests-expo-go-development</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
-    <PackageReference Include="Microsoft.SqlServer.DacFx" Version="170.5.96" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
+    <PackageReference Include="Microsoft.SqlServer.DacFx" Version="170.6.60" />
     <ProjectReference Include="../../src/PocketQuests.Api/PocketQuests.Api.csproj" />
     <ProjectReference Include="$(IdentityProjectsRoot)/HoneyDrunk.Identity.Api/HoneyDrunk.Identity.Api.csproj" />
     <ProjectReference Include="../../src/PocketQuests.Database/PocketQuests.Database.sqlproj" ReferenceOutputAssembly="false" />

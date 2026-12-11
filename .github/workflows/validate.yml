@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: HoneyDrunkStudios/HoneyDrunk.Identity
-          ref: 6e46977163da31949ce3b3d3bc833e69438bfec4
+          ref: 896a9f78279c0ce60fa09cc51f62eebaed364195
           path: identity
       - name: Read the declared SDK baseline
         id: dotnet_version
@@ -46,7 +46,7 @@ jobs:
           # The repository retains its normal latestPatch build resolution.
           # SqlPackage 170.5.96 requires its .NET 10 runtime alongside the app SDK.
           dotnet-version: |
-            10.0.404
+            10.0.405
             ${{ steps.dotnet_version.outputs.version }}
       - uses: actions/setup-node@v5
         with:

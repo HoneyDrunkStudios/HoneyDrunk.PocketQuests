@@ -99,7 +99,26 @@ public sealed partial class SqlApiTests
         await using (var db = IdentityContext())
         {
             await Coordinator(db).Process(userId);
+            var pending = await db.Users.SingleAsync(u => u.UserId == userId);
+            Assert.Equal("Erasing", pending.State);
+            Assert.Equal("AwaitingProviderErasureConfirmation", pending.FailureCode);
+            Assert.True(await db.Subjects.AnyAsync(s => s.UserId == userId && s.Subject == "alice"));
+            Assert.Empty(await db.Erasures.ToListAsync());
+        }
+
+        await using (var db = IdentityContext())
+        {
+            await Coordinator(db).Process(userId);
+            Assert.Empty(await db.Erasures.ToListAsync());
+        }
+
+        clock.Now = clock.Now.AddMinutes(1);
+        await using (var db = IdentityContext())
+        {
+            await Coordinator(db).Process(userId);
             Assert.Equal(userId, (await db.Erasures.SingleAsync()).UserId);
+            Assert.False(await db.Users.AnyAsync(u => u.UserId == userId));
+            Assert.False(await db.Subjects.AnyAsync(s => s.UserId == userId));
         }
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await alice.GetAsync(new Uri("/api/state", UriKind.Relative))).StatusCode);
