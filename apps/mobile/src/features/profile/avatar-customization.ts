@@ -1,3 +1,4 @@
+import avatarItemRules from "./avatar-item-rules.json";
 import type { State } from "../../shared/contracts";
 import {
   accessories,
@@ -99,15 +100,41 @@ export function randomizeAvatarSection(
   return encodeAvatar(current);
 }
 
+const sectionForItem = new Map<string, AvatarSection | "Trousers" | "Boots">(
+  avatarItemRules.map(({ id, slot }) => [
+    id,
+    slot === "nose"
+      ? "Face"
+      : slot === "pants"
+        ? "Trousers"
+        : slot === "shoes"
+          ? "Boots"
+          : "Accessories",
+  ]),
+);
+
 /** An explicit preview reset affects one group, leaving all other draft choices alone. */
 export function restoreAvatarSection(
   code: string,
   saved: string,
-  section: AvatarSection,
+  section: AvatarSection | "Trousers" | "Boots",
 ) {
   const current = decodeAvatar(code);
   const original = decodeAvatar(saved);
-  for (const slot of avatarSectionSlots[section])
-    current[slot] = original[slot];
+  if (section !== "Trousers" && section !== "Boots") {
+    for (const slot of avatarSectionSlots[section])
+      current[slot] = original[slot];
+  }
+  const includes = (id: string) => {
+    const group = sectionForItem.get(id);
+    return group === section || (section === "Identity" && group === "Face");
+  };
+  const restored = (original.itemIds ?? []).filter(includes);
+  // Keep the newer wire format once a catalog item has been worn.
+  if (current.itemIds || restored.length)
+    current.itemIds = [
+      ...(current.itemIds ?? []).filter((id) => !includes(id)),
+      ...restored,
+    ];
   return encodeAvatar(current);
 }

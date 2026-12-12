@@ -1997,3 +1997,48 @@ test("boots stay on through an outfit change, replace only each other and can fo
     await view.close();
   }
 });
+
+test("restoring trousers after autosave keeps the current boots and face and can be undone", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["indigo-dye", "nose-slim"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Outfit");
+    await view.click("Trousers");
+    assert.equal(view.button("Restore starting trousers"), undefined);
+    await view.click("Wine trousers");
+    await view.click("Boots");
+    await view.click("Trail boots");
+    await view.flush();
+    const edited = sent.at(-1).avatarCode;
+    session.state.profile.avatarCode = edited;
+    await view.render();
+    await view.click("Trousers");
+    await view.click("Restore starting trousers");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...base, itemIds: ["indigo-dye", "nose-slim", "trail-boots"],
+    });
+    assert.equal(view.button("Restore starting trousers"), undefined);
+    await view.click("Undo");
+    assert.ok(view.button("Restore starting trousers"));
+    await view.click("Redo");
+    assert.equal(view.button("Restore starting trousers"), undefined);
+  } finally {
+    await view.close();
+  }
+});
+
+test("face and gear restoration respect separate catalog slots, pose and room", () => {
+  const original = encodeAvatar({ ...decodeAvatar("v1:2:0:0:0:0"), itemIds: ["nose-rounded", "amber-hoops"] });
+  const now = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), room: 1, pose: 1, itemIds: ["compass-charm", "field-boots", "nose-slim"] };
+  const edited = encodeAvatar(now);
+  const face = decodeAvatar(restoreAvatarSection(edited, original, "Face"));
+  assert.deepEqual(face.itemIds, ["compass-charm", "field-boots", "nose-rounded"]);
+  assert.equal(face.room, 1);
+  assert.equal(face.pose, 1);
+  const gear = decodeAvatar(restoreAvatarSection(edited, original, "Accessories"));
+  assert.deepEqual(gear.itemIds, ["amber-hoops", "field-boots", "nose-slim"]);
+  assert.equal(gear.face, now.face);
+});

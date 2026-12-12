@@ -56,7 +56,7 @@ import {
   starterAvatar,
   type AvatarOrdinal,
 } from "./avatar-look";
-import { randomizeAvatarSection } from "./avatar-customization";
+import { randomizeAvatarSection, restoreAvatarSection } from "./avatar-customization";
 import {
   matchingFace,
   facesForBody,
@@ -124,6 +124,9 @@ function Wardrobe({
   const [clothing, setClothing] = useState<"Looks" | "Trousers" | "Boots">(
     "Looks",
   );
+  // Capture on the first edit, after any offline draft has hydrated. Autosave
+  // acknowledgements and a rolling undo history must not move this baseline.
+  const [initialLook, setInitialLook] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [future, setFuture] = useState<string[]>([]);
   const [pickedBuild, setPickedBuild] = useState(false);
@@ -165,6 +168,9 @@ function Wardrobe({
   );
   const detail =
     section === "Outfit" && clothing !== "Looks" ? clothing : undefined;
+  const restoreGroup = detail ?? (section === "Outfit" ? "Clothing" : section);
+  const restoredCode = initialLook && restoreAvatarSection(choice, initialLook, restoreGroup);
+  const restoreLabel = detail ?? section;
   const zoomed =
     zoomOverride ?? (section === "Face" || section === "Hair" || !!detail);
   const availableHeight = editorHeight || height - 100;
@@ -215,6 +221,7 @@ function Wardrobe({
   const preview = (code: string) => {
     resetTools();
     if (code !== choice) {
+      setInitialLook((start) => start ?? choice);
       setHistory((previous) => [...previous.slice(-19), choice]);
       setFuture([]);
       changeAvatar(code);
@@ -1278,6 +1285,14 @@ function Wardrobe({
             )}
             {backdropOptions}
           </>
+        )}
+        {restoredCode && restoredCode !== encodeAvatar(look) &&
+          canWear(decodeAvatar(restoredCode), state.entitlements) && (
+          <Button
+            title={"Restore starting " + restoreLabel.toLowerCase()}
+            secondary
+            onPress={() => preview(restoredCode)}
+          />
         )}
         {!wearable && (
           <Label>
