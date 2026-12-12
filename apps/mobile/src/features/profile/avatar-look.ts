@@ -1,4 +1,5 @@
 import type { State } from "../../shared/contracts";
+import avatarItemRules from "./avatar-item-rules.json";
 
 export const starterAvatar = "v1:2:0:0:0:0";
 export type AvatarLook = {
@@ -8,6 +9,9 @@ export type AvatarLook = {
   outfit: number;
   accessory: number;
   face: number;
+  eyeShape: number;
+  eyeColor: number;
+  jaw: number;
   build: number;
   bodyType: number;
   extra: number;
@@ -19,29 +23,37 @@ export type AvatarLook = {
   upperRight: number;
   lowerLeft: number;
   lowerRight: number;
+  itemIds?: readonly string[];
 };
+export type AvatarOrdinal = Exclude<keyof AvatarLook, "itemIds">;
+export const avatarItemsById = new Map(
+  avatarItemRules.map((item) => [item.id, item]),
+);
+const itemIdPattern = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const irisAvatarPattern =
+  /^v8:[0-5][0-7][0-7][0-5][0-5][0-6][0-3][0-2][0-7][0-2][0-2][0-1][0-2][0-2][0-6]:[0-2][0-6][0-6][0-6][0-6]$/;
 export const skinTones = [
-  "#F5D5BC",
-  "#E8B78D",
-  "#C88D64",
-  "#A46744",
-  "#784932",
-  "#4C3028",
+  "#D9AE93",
+  "#CEA17E",
+  "#C3855C",
+  "#A56945",
+  "#7F4E35",
+  "#5E3B2C",
 ];
 export const hairColors = [
   "#30282D",
   "#79513A",
-  "#D9B46D",
-  "#BFCAD4",
-  "#A84E30",
+  "#C59B63",
+  "#9EA5AD",
+  "#995039",
   "#242124",
-  "#76516E",
-  "#366F70",
+  "#6B5265",
+  "#476966",
 ];
 export const hairNames = [
   "Midnight",
   "Chestnut",
-  "Honey",
+  "Honey blonde",
   "Silver",
   "Copper",
   "Raven",
@@ -67,6 +79,26 @@ export const faceNames = [
   "Heart",
   "Oval",
 ];
+export const eyeShapes = ["Original", "More open", "Narrower"];
+export const eyeColorNames = [
+  "Natural",
+  "Brown",
+  "Amber",
+  "Hazel",
+  "Green",
+  "Blue",
+  "Gray",
+];
+export const eyeColors = [
+  "#795139",
+  "#754936",
+  "#B77F38",
+  "#88754A",
+  "#63835A",
+  "#567DA4",
+  "#777F8C",
+];
+export const jawShapes = ["Original", "Tapered", "Square"];
 export const buildNames = ["Balanced", "Broad", "Full", "Petite"];
 export const bodyTypeNames = ["Male", "Female"];
 export const petiteBuild = 3;
@@ -112,6 +144,7 @@ export const accessories = [
   { name: "Linen scarf", rewardId: null },
 ];
 
+export const relaxedPose = 1;
 export const frontPose = 2;
 export const poses = [
   { name: "At ease", rewardId: null },
@@ -125,6 +158,26 @@ export const backdrops = [
 ];
 
 export function decodeAvatar(code: unknown): AvatarLook {
+  if (
+    typeof code === "string" &&
+    code.startsWith("v9:") &&
+    code.length <= 512
+  ) {
+    const base = "v8" + code.slice(2, 24);
+    const itemIds = code.length === 25 ? [] : code.slice(25).split(",");
+    if (
+      irisAvatarPattern.test(base) &&
+      code[24] === ":" &&
+      itemIds.length <= 16 &&
+      itemIds.every(
+        (id, index) =>
+          id.length <= 31 &&
+          itemIdPattern.test(id) &&
+          (index === 0 || itemIds[index - 1] < id),
+      )
+    )
+      return { ...decodeAvatar(base), itemIds };
+  }
   const compact =
     typeof code === "string" &&
     ((code.length === 20 &&
@@ -134,7 +187,12 @@ export function decodeAvatar(code: unknown): AvatarLook {
       (code.length === 21 &&
         /^v6:[0-5][0-7][0-7][0-5][0-5][0-6][0-3][0-2][0-7][0-2][0-2][0-1]:[0-2][0-6][0-6][0-6][0-6]$/.test(
           code,
-        )))
+        )) ||
+      (code.length === 23 &&
+        /^v7:[0-5][0-7][0-7][0-5][0-5][0-6][0-3][0-2][0-7][0-2][0-2][0-1][0-2][0-2]:[0-2][0-6][0-6][0-6][0-6]$/.test(
+          code,
+        )) ||
+      (code.length === 24 && irisAvatarPattern.test(code)))
       ? code.split(":")
       : null;
   const layout = compact ? compact[2].split("").map(Number) : [0, 0, 0, 0, 0];
@@ -166,6 +224,9 @@ export function decodeAvatar(code: unknown): AvatarLook {
     pose = 0,
     backdrop = 0,
     bodyType = 0,
+    eyeShape = 0,
+    jaw = 0,
+    eyeColor = 0,
   ] = (compact ? compact[1].split("") : value.split(":").slice(1)).map(Number);
   return {
     skin,
@@ -174,6 +235,9 @@ export function decodeAvatar(code: unknown): AvatarLook {
     outfit,
     accessory,
     face,
+    eyeShape,
+    eyeColor,
+    jaw,
     build,
     bodyType,
     extra,
@@ -188,12 +252,15 @@ export function decodeAvatar(code: unknown): AvatarLook {
   };
 }
 export function encodeAvatar(look: AvatarLook) {
+  const hasFeatureChoices = !!(look.eyeShape || look.jaw || look.eyeColor);
   const needsExpandedCode =
     look.bodyType === 1 ||
     look.build === petiteBuild ||
     look.pose === frontPose;
   if (
+    hasFeatureChoices ||
     needsExpandedCode ||
+    look.itemIds !== undefined ||
     look.room ||
     look.upperLeft ||
     look.upperRight ||
@@ -220,6 +287,14 @@ export function encodeAvatar(look: AvatarLook) {
       look.lowerLeft,
       look.lowerRight,
     ].join("");
+    if (look.itemIds !== undefined) {
+      const ids = [...new Set(look.itemIds)].sort().join(",");
+      return `v9:${core}${look.bodyType}${look.eyeShape}${look.jaw}${look.eyeColor}:${layout}:${ids}`;
+    }
+    if (look.eyeColor)
+      return `v8:${core}${look.bodyType}${look.eyeShape}${look.jaw}${look.eyeColor}:${layout}`;
+    if (hasFeatureChoices)
+      return `v7:${core}${look.bodyType}${look.eyeShape}${look.jaw}:${layout}`;
     return needsExpandedCode
       ? `v6:${core}${look.bodyType}:${layout}`
       : `v5:${core}:${layout}`;
@@ -253,6 +328,14 @@ export function outfitPreview(current: string, preset: string) {
   });
 }
 
+const bodyFaces = [
+  [1, 4, 6],
+  [0, 2, 3, 5],
+] as const;
+export function facesForBody(bodyType: number): readonly number[] {
+  return bodyFaces[bodyType === 1 ? 1 : 0];
+}
+
 /** A local preview only; randomness never grants or saves an entitlement. */
 export function randomAvatar(
   rewards: State["entitlements"],
@@ -267,15 +350,20 @@ export function randomAvatar(
       .map(({ index }) => index);
   const clothing = owned(outfits);
   const extras = owned(accessories);
+  const bodyType = pick(bodyTypeNames.length);
+  const faces = facesForBody(bodyType);
   return encodeAvatar({
     skin: pick(skinTones.length),
     hairColor: pick(hairNames.length),
     hairStyle: pick(hairStyles.length),
     outfit: clothing[pick(clothing.length)],
     accessory: extras[pick(extras.length)],
-    face: pick(faceNames.length),
+    face: faces[pick(faces.length)],
+    eyeShape: pick(eyeShapes.length),
+    jaw: pick(jawShapes.length),
     build: pick(buildNames.length),
-    bodyType: pick(bodyTypeNames.length),
+    bodyType,
+    eyeColor: pick(eyeColorNames.length),
     extra: 0,
     scarfColor: 0,
     pose: 0,
@@ -324,7 +412,20 @@ export const roomSlots = [
 ] as const;
 export type RoomSlot = (typeof roomSlots)[number];
 export function canWear(look: AvatarLook, rewards: State["entitlements"]) {
+  const slots = new Set<string>();
+  const itemsEligible = (look.itemIds ?? []).every((id) => {
+    const item = avatarItemsById.get(id);
+    if (
+      !item ||
+      slots.has(item.slot) ||
+      !availableCosmetic(item.rewardId, rewards)
+    )
+      return false;
+    slots.add(item.slot);
+    return true;
+  });
   return (
+    itemsEligible &&
     availableCosmetic(outfits[look.outfit].rewardId, rewards) &&
     availableCosmetic(accessories[look.accessory].rewardId, rewards) &&
     availableCosmetic(poses[look.pose].rewardId, rewards) &&
@@ -345,6 +446,7 @@ export function rewardCosmetics(rewardId: string) {
     ...backdrops,
     ...roomStyles,
     ...roomDecorations.slice(1),
+    ...avatarItemRules,
   ]
     .filter((item) => item.rewardId === rewardId)
     .map((item) => item.name);

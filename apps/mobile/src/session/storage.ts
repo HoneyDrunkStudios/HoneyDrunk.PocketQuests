@@ -59,6 +59,22 @@ async function write(key: string, value: unknown | null) {
       keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
     });
 }
+export type AvatarDraftKind = "wardrobe" | "setup";
+
+export const avatarDraftStorage = {
+  async load(owner: string, kind: AvatarDraftKind) {
+    const value = await read(`pocketquests.avatar.${kind}.${owner}`);
+    if (
+      value !== null &&
+      (typeof value !== "string" || !value.length || value.length > 512)
+    )
+      throw new Error("The saved traveler draft could not be read.");
+    return value as string | null;
+  },
+  save: (owner: string, kind: AvatarDraftKind, code: string | null) =>
+    write(`pocketquests.avatar.${kind}.${owner}`, code),
+};
+
 export const sessionStorage = {
   load: async () => decodeSession(await read("pocketquests.session")),
   save: (session: Session | null) => write("pocketquests.session", session),

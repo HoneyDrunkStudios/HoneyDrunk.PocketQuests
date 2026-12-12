@@ -3,10 +3,12 @@ import { femaleBodies, malePetite } from "./avatar-body-data";
 import { frontBodies, frontFaces, frontHair } from "./avatar-front-data";
 import { avatarKitData } from "./avatar-kit-data";
 import { buildNames, frontPose, petiteBuild } from "./avatar-look";
+import { trailTunicBody } from "./trail-tunic-art";
 export const avatarRig = {
   crownY: 93,
   cranialCenterX: 200,
   chinY: 183,
+  headSeat: 6,
   bodyTop: 164,
   soleY: 779,
   headScale: 90 / 340,
@@ -23,7 +25,7 @@ export function headPlacement([x, y, width, height]: ArtRect): ArtRect {
   const scale = 90 / 111;
   return [
     avatarRig.cranialCenterX + (x - avatarRig.cranialCenterX) * scale,
-    avatarRig.chinY + (y - avatarRig.chinY) * scale,
+    avatarRig.chinY + (y - avatarRig.chinY) * scale + avatarRig.headSeat,
     width * scale,
     height * scale,
   ];
@@ -108,6 +110,17 @@ export function kitBody(
   pose: number,
   bodyType: number,
 ): KitSprite {
+  if (outfit === 0) return trailTunicBody(build, pose, bodyType);
+  return kitBodyTemplate(outfit, build, pose, bodyType);
+}
+
+/** Original silhouettes provide the fit geometry for the Trail tunic compiler. */
+export function kitBodyTemplate(
+  outfit: number,
+  build: number,
+  pose: number,
+  bodyType: number,
+): KitSprite {
   if (pose === frontPose) {
     const sheet = frontBodies[bodyType * buildNames.length + build];
     return { atlas: sheet.atlas, ...sheet.frames[outfit] };
@@ -123,7 +136,10 @@ export function kitBody(
 }
 export function kitFace(face: number, pose: number): KitSprite {
   if (pose === frontPose)
-    return { atlas: frontFaces.atlas, ...frontFaces.frames[face] };
+    return seatFrontHead({
+      atlas: frontFaces.atlas,
+      ...frontFaces.frames[face],
+    });
   const sprite = avatarKitData.faces[face];
   return {
     atlas: faceAtlas,
@@ -134,11 +150,19 @@ export function kitFace(face: number, pose: number): KitSprite {
 export function kitHair(style: number, pose: number): KitSprite | null {
   if (style === 7) return null;
   if (pose === frontPose)
-    return { atlas: frontHair.atlas, ...frontHair.frames[style] };
+    return seatFrontHead({
+      atlas: frontHair.atlas,
+      ...frontHair.frames[style],
+    });
   const sprite = avatarKitData.hairs[style];
   return {
     atlas: hairAtlases[style],
     ...sprite,
     placement: headPlacement(sprite.placement),
   };
+}
+
+function seatFrontHead(sprite: KitSprite): KitSprite {
+  const [x, y, width, height] = sprite.placement;
+  return { ...sprite, placement: [x, y + avatarRig.headSeat, width, height] };
 }

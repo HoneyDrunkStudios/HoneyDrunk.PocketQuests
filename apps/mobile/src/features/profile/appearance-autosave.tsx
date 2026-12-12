@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import { Button, useAppTheme } from "../../shared/ui";
 import {
   createContext,
@@ -18,6 +18,7 @@ import {
 import { questActions } from "../quests/commands/quest-actions";
 import type { State } from "../../shared/contracts";
 import { canWear, decodeAvatar, starterAvatar } from "./avatar-look";
+import { useAvatarDraft } from "./use-avatar-draft";
 
 type Field = "avatarCode" | "badgeId" | "frameId";
 type Edits = {
@@ -33,38 +34,13 @@ type Appearance = {
   frameId: string | null;
   notice: string;
   failed: boolean;
-  changeAvatar(code: string): void;
+  draftReady: boolean;
+  changeAvatar(code: string, immediate?: boolean): void;
   changeReward(kind: "Badge" | "Frame", id: string | null): void;
   retry(): void;
 };
 const AppearanceContext = createContext<Appearance | null>(null);
 const appearanceFields = ["avatarCode", "badgeId", "frameId"] as const;
-
-function remainingEdits(
-  edits: Edits | null,
-  owner: string | null | undefined,
-  profile: State["profile"] | undefined,
-  submittedKeys: Partial<Record<Field, string>>,
-  writesOutstanding: boolean,
-) {
-  if (!edits || edits.owner !== owner) return null;
-  if (!profile) return edits;
-  const remaining = { ...edits };
-  let retired = false;
-  for (const field of appearanceFields) {
-    const value = remaining[field];
-    if (value === undefined || value !== (profile[field] ?? null)) continue;
-    const acknowledged =
-      submittedKeys[field] === JSON.stringify([owner, field, value]);
-    // A matching draft may be reversing an earlier write that can still arrive.
-    if (acknowledged || !writesOutstanding) {
-      delete remaining[field];
-      retired = true;
-    }
-  }
-  if (!retired) return edits;
-  return Object.keys(remaining).length === 1 ? null : remaining;
-}
 
 function nextAppearanceChange(
   draft: Edits | null,
@@ -75,12 +51,6 @@ function nextAppearanceChange(
     const value = draft?.[field];
     if (value !== undefined && value !== (profile[field] ?? null))
       return { field, value };
-    if (
-      field === "avatarCode" &&
-      !profile.onboardingComplete &&
-      profile.avatarCode == null
-    )
-      return { field, value: starterAvatar };
   }
   return null;
 }
@@ -130,6 +100,9 @@ export function AppearanceAutosaveProvider({
     queuedCount,
   } = useSessionStatus();
   const [edits, setEdits] = useState<Edits | null>(null);
+  const stored = useAvatarDraft(signedIn ? owner : null, "wardrobe");
+  const { change: storeAvatar, status: draftStatus } = stored;
+  const [immediateCode, setImmediateCode] = useState<string | null>(null);
   const [attempted, setAttempted] = useState<string | null>(null);
   const [submittedKeys, setSubmittedKeys] = useState<
     Partial<Record<Field, string>>
@@ -155,14 +128,41 @@ export function AppearanceAutosaveProvider({
     };
   }, []);
   const writesOutstanding = !!flight || busy || pending || queuedCount > 0;
-  const draft = remainingEdits(
-    edits,
-    owner,
-    state?.profile,
-    submittedKeys,
-    writesOutstanding,
-  );
-  if (draft !== edits) setEdits(draft);
+  const draft: Edits | null = owner
+    ? {
+        ...(edits?.owner === owner ? edits : {}),
+        owner,
+        avatarCode: stored.code ?? undefined,
+      }
+    : null;
+  let clearAvatar = false;
+  if (edits && edits.owner !== owner) setEdits(null);
+  if (draft && state) {
+    let clearedReward = false;
+    for (const field of appearanceFields) {
+      const value = draft[field];
+      if (value === undefined || value !== (state.profile[field] ?? null))
+        continue;
+      // A matching choice can be undoing an earlier write that is still in flight.
+      if (
+        writesOutstanding &&
+        submittedKeys[field] !== JSON.stringify([owner, field, value])
+      )
+        continue;
+      delete draft[field];
+      if (field === "avatarCode") clearAvatar = true;
+      else clearedReward = true;
+    }
+    if (clearedReward)
+      setEdits({
+        owner: draft.owner,
+        badgeId: draft.badgeId,
+        frameId: draft.frameId,
+      });
+  }
+  useEffect(() => {
+    if (clearAvatar && draftStatus === "ready") storeAvatar(null);
+  }, [clearAvatar, draftStatus, storeAvatar]);
   const avatarCode =
     draft?.avatarCode ?? state?.profile.avatarCode ?? starterAvatar;
   const badgeId =
@@ -178,6 +178,7 @@ export function AppearanceAutosaveProvider({
   const value = change?.value ?? null;
   const key = field && owner ? JSON.stringify([owner, field, value]) : null;
   const wearable = canSaveAppearance(state, field, value);
+  const delay = field === "avatarCode" && value === immediateCode ? 0 : 650;
   useEffect(() => {
     if (
       !state ||
@@ -186,6 +187,7 @@ export function AppearanceAutosaveProvider({
       !field ||
       !key ||
       !wearable ||
+      (field === "avatarCode" && draftStatus !== "ready") ||
       offline ||
       busy ||
       pending ||
@@ -203,7 +205,9 @@ export function AppearanceAutosaveProvider({
       setAttempted(key);
       setSubmittedKeys((previous) => ({ ...previous, [field]: key }));
       const rewardAction =
-        field === "badgeId" ? questActions.selectBadge : questActions.selectFrame;
+        field === "badgeId"
+          ? questActions.selectBadge
+          : questActions.selectFrame;
       const input =
         field === "avatarCode"
           ? { action: questActions.saveAvatar, avatarCode: value! }
@@ -217,7 +221,7 @@ export function AppearanceAutosaveProvider({
           lock.current = false;
           if (alive.current === instance) setFlight(null);
         });
-    }, 650);
+    }, delay);
     return () => clearTimeout(timer);
   }, [
     state,
@@ -227,6 +231,7 @@ export function AppearanceAutosaveProvider({
     key,
     value,
     wearable,
+    draftStatus,
     offline,
     busy,
     pending,
@@ -234,6 +239,7 @@ export function AppearanceAutosaveProvider({
     flight,
     attempted,
     command,
+    delay,
   ]);
   const edit = useCallback(
     (change: Partial<Omit<Edits, "owner">>) => {
@@ -249,8 +255,14 @@ export function AppearanceAutosaveProvider({
     [owner],
   );
   const changeAvatar = useCallback(
-    (code: string) => edit({ avatarCode: code }),
-    [edit],
+    (code: string, immediate = false) => {
+      if (!owner || currentOwner.current !== owner) return;
+      setImmediateCode(immediate ? code : null);
+      storeAvatar(code);
+      setAttempted(null);
+      setFailure(null);
+    },
+    [owner, storeAvatar],
   );
   const changeReward = useCallback(
     (kind: "Badge" | "Frame", id: string | null) => {
@@ -263,7 +275,7 @@ export function AppearanceAutosaveProvider({
     setAttempted(null);
     setFailure(null);
   }, []);
-  const failed =
+  const serverFailed =
     !!key &&
     !!owner &&
     !flight &&
@@ -271,7 +283,18 @@ export function AppearanceAutosaveProvider({
     !pending &&
     queuedCount === 0 &&
     ((failure?.owner === owner && failure.key === key) || attempted === key);
-  const notice = appearanceNotice(key, wearable, offline, failed);
+  const failed = !!stored.error || serverFailed;
+  const notice =
+    stored.error ||
+    (field === "avatarCode" && offline && wearable
+      ? draftStatus === "ready"
+        ? Platform.OS === "web"
+          ? "Keep this page open. Reconnect to sync your traveler."
+          : "Traveler changes saved on this device. Reconnect to sync."
+        : "Saving your traveler on this device…"
+      : appearanceNotice(key, wearable, offline, serverFailed));
+  const draftReady = !!draftStatus && draftStatus !== "read-error";
+  const retrySave = stored.error ? stored.retry : retry;
   const context = useMemo(
     () => ({
       previewAvatar: draft?.avatarCode,
@@ -280,9 +303,10 @@ export function AppearanceAutosaveProvider({
       frameId,
       notice,
       failed,
+      draftReady,
       changeAvatar,
       changeReward,
-      retry,
+      retry: retrySave,
     }),
     [
       draft?.avatarCode,
@@ -291,9 +315,10 @@ export function AppearanceAutosaveProvider({
       frameId,
       notice,
       failed,
+      draftReady,
       changeAvatar,
       changeReward,
-      retry,
+      retrySave,
     ],
   );
   return (

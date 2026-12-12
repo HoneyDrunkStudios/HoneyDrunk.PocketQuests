@@ -1,6 +1,12 @@
 import { signInRequired } from "./auth-request";
 import * as account from "./offline-store";
-import { sessionStorage, type Pending, type Session } from "./storage";
+import {
+  avatarDraftStorage,
+  sessionStorage,
+  type AvatarDraftKind,
+  type Pending,
+  type Session,
+} from "./storage";
 
 // Private storage is process-wide even when React replaces the provider. The
 // next owner must wait for an already-started native operation to finish before
@@ -73,7 +79,19 @@ export function createSessionStorageScope() {
     },
     saveAccount: (value: account.LocalAccount) =>
       run(() => account.saveAccount(value)),
-    clearAccount: (userId: string) => run(() => account.clearAccount(userId)),
+    loadAvatarDraft: (owner: string, kind: AvatarDraftKind) =>
+      read(() => avatarDraftStorage.load(owner, kind)),
+    saveAvatarDraft: (
+      owner: string,
+      kind: AvatarDraftKind,
+      code: string | null,
+    ) => run(() => avatarDraftStorage.save(owner, kind, code)),
+    clearAccount: (userId: string) =>
+      run(async () => {
+        await avatarDraftStorage.save(userId, "wardrobe", null);
+        await avatarDraftStorage.save(userId, "setup", null);
+        await account.clearAccount(userId);
+      }),
     discardCacheRecovery: (userId: string) =>
       run(() => account.discardCacheRecovery(userId)),
     deviceId: () => run(() => account.deviceId()),

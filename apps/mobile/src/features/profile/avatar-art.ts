@@ -6,5 +6,3 @@ export type AvatarAtlas = {
   width: number;
   height: number;
 };
-
-export { hairColorMatrix } from "./avatar-palette";

@@ -10,6 +10,7 @@ export default function Room() {
       topInset={insets.top}
       bottomInset={insets.bottom}
       recovery={<SessionRecovery />}
+      onEditTraveler={() => router.push("/avatar")}
       onFindQuests={() => router.push("/(tabs)/board")}
     />
   );

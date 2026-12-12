@@ -1,16 +1,40 @@
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAppTheme } from "../shared/ui";
 import { SessionRecovery } from "./session-recovery";
 export function Page({
   children,
   header,
+  scroll = true,
 }: {
   children: React.ReactNode;
   header?: React.ReactNode;
+  scroll?: boolean;
 }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
+  if (!scroll)
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.paper }}>
+        <View
+          style={{
+            flex: 1,
+            minHeight: 0,
+            width: "100%",
+            maxWidth: 780,
+            alignSelf: "center",
+            paddingHorizontal: 16,
+            paddingTop: 8,
+            paddingBottom: Math.max(insets.bottom, 12),
+            gap: 8,
+          }}
+        >
+          {header}
+          <SessionRecovery />
+          {children}
+        </View>
+      </View>
+    );
   return (
     <ScrollView
       keyboardShouldPersistTaps="handled"

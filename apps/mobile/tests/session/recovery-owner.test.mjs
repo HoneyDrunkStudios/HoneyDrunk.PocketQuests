@@ -46,6 +46,26 @@ async function retainedAfterLogout() {
   assert.equal(host.render().queuedCount, 0);
   return host;
 }
+test("the signed-in session serializes traveler drafts and clears only that owner's drafts on logout", async () => {
+  const host = ownerHost();
+  await host.mount();
+  const actions = host.render();
+  const first = "v1:3:0:0:0:0";
+  const latest = "v1:4:0:0:0:0";
+  const otherDraft = "v1:1:0:0:0:0";
+  host.avatarDrafts = new Map([["other/wardrobe", otherDraft]]);
+  await Promise.all([
+    actions.saveAvatarDraft("owner", "wardrobe", first),
+    actions.saveAvatarDraft("owner", "wardrobe", latest),
+    actions.saveAvatarDraft("owner", "setup", first),
+  ]);
+  assert.equal(await actions.loadAvatarDraft("owner", "wardrobe"), latest);
+  assert.equal(await actions.loadAvatarDraft("owner", "setup"), first);
+  await assert.rejects(actions.loadAvatarDraft("other", "wardrobe"));
+  await actions.signOut(true);
+  assert.deepEqual([...host.avatarDrafts], [["other/wardrobe", otherDraft]]);
+  await assert.rejects(actions.saveAvatarDraft("owner", "wardrobe", first));
+});
 async function assertOtherBlocked(host) {
   host.identityUser = "other";
   const original = structuredClone(host.accounts);

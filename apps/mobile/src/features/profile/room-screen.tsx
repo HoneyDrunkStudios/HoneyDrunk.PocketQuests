@@ -36,11 +36,13 @@ export function TravelerRoom({
   bottomInset = 0,
   recovery,
   onFindQuests,
+  onEditTraveler,
 }: Readonly<{
   topInset?: number;
   bottomInset?: number;
   recovery?: ReactNode;
   onFindQuests?: () => void;
+  onEditTraveler?: () => void;
 }>) {
   const { state } = useAccountSnapshot();
   const appearance = useAppearanceAutosave();
@@ -53,7 +55,8 @@ export function TravelerRoom({
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<RoomSlot | null>(null);
   const [panel, setPanel] = useState<RoomPanel>(null);
-  if (!state) return <Label>Opening your room...</Label>;
+  if (!state || !appearance.draftReady)
+    return <Label>{appearance.notice || "Opening your room..."}</Label>;
   const look = decodeAvatar(appearance.avatarCode);
   const scene = roomSceneLayout(viewport.width, viewport.height, look.room);
   const source = scene.portrait
@@ -233,6 +236,29 @@ export function TravelerRoom({
           <Text style={styles.text}>{editing ? "Done" : "Decorate"}</Text>
         </Pressable>
       </View>
+      {onEditTraveler && !editing && !panel && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Edit traveler"
+          onPress={onEditTraveler}
+          style={[
+            control,
+            {
+              position: "absolute",
+              bottom: bottomInset + 10,
+              alignSelf: "center",
+            },
+          ]}
+        >
+          <Ionicons
+            name="shirt-outline"
+            size={21}
+            color={colors.green}
+            accessible={false}
+          />
+          <Text style={styles.text}>Edit traveler</Text>
+        </Pressable>
+      )}
       {recovery && (
         <View
           pointerEvents="box-none"

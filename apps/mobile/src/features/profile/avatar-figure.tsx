@@ -1,73 +1,197 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Platform, View } from "react-native";
-import Svg, { Defs, FeColorMatrix, Filter, G } from "react-native-svg";
-import { decodeAvatar, petiteBuild, scarfColors } from "./avatar-look";
+import Svg, {
+  ClipPath,
+  Defs,
+  FeColorMatrix,
+  Filter,
+  G,
+  Path,
+  Rect,
+  Ellipse,
+  RadialGradient,
+  Stop,
+} from "react-native-svg";
+import { decodeAvatar, scarfColors, type AvatarLook } from "./avatar-look";
+import { avatarRig, kitBody } from "./avatar-kit";
 import {
-  avatarRig,
-  kitBody,
-  kitFace,
-  kitHair,
-  headPlacement,
-  type KitSprite,
-} from "./avatar-kit";
-import { hairColorMatrix, skinColorMatrix } from "./avatar-palette";
+  bodySkinSprite,
+  eyeballSprite,
+  faceEyeSprite,
+  faceSprite,
+} from "./avatar-materials";
 import { AvatarSprite } from "./avatar-sprite";
+import { AvatarGlasses } from "./avatar-glasses";
+import { ankleY, avatarItemLayers } from "./avatar-item-catalog";
+import {
+  avatarBadgeFrame,
+  creatorAvatarFrame,
+  fittedGear,
+  headRegistration,
+  throatShadow,
+  fittedScarf,
+  fittedScarfLining,
+  fullAvatarFrame,
+  fullAvatarScale,
+  jawBodyMask,
+  scarfMasks,
+} from "./avatar-fit";
+import {
+  poseAnatomy,
+  poseGlassesFit,
+  poseHairFit,
+  posePartLayers,
+  poseScarfFit,
+  poseTemplateFor,
+  type PoseTemplate,
+} from "./avatar-pose-template";
 
-const gearAtlas = {
-  source: require("../../../assets/avatar/accessories.png"),
-  width: 1774,
-  height: 887,
-};
-const extraAtlas = {
-  source: require("../../../assets/avatar/accessories-starters.png"),
-  width: 1774,
-  height: 887,
-};
-function SkinSprite({
-  sprite,
-  filter,
-}: Readonly<{ sprite: KitSprite; filter: string }>) {
+function TemplateBody({
+  template,
+  look,
+  wardrobe,
+  children,
+}: Readonly<{
+  template: PoseTemplate;
+  look: AvatarLook;
+  wardrobe: ReturnType<typeof posePartLayers>["wardrobe"];
+  children?: ReactNode;
+}>) {
+  const { arms, head } = poseAnatomy(template, look);
+  return (
+    <G dataSet={{ template: template.id }}>
+      {wardrobe.map(({ slot, sprite }) => (
+        <AvatarSprite key={slot} sprite={sprite} />
+      ))}
+      {children}
+      <AvatarSprite sprite={arms} />
+      <AvatarSprite sprite={head} />
+    </G>
+  );
+}
+
+function BodySprite({
+  look,
+  pose,
+  children,
+}: Readonly<{ look: AvatarLook; pose: number; children?: ReactNode }>) {
+  const { outfit, build, bodyType, skin } = look;
   return (
     <>
-      <AvatarSprite sprite={sprite} />
-      <AvatarSprite sprite={sprite} filter={filter} mask={sprite.skinMask} />
+      <AvatarSprite sprite={kitBody(outfit, build, pose, bodyType)} />
+      {children}
+      <AvatarSprite
+        sprite={bodySkinSprite(skin, outfit, build, pose, bodyType)}
+      />
     </>
   );
 }
 
-/** A single registered kit: clothing already contains its attached neck and hands. */
+function Attachments({
+  layers,
+}: Readonly<{ layers?: ReturnType<typeof avatarItemLayers>["front"] }>) {
+  return layers?.map((sprite, index) => (
+    <G
+      key={index}
+      transform={sprite.rotation && `rotate(${sprite.rotation.join(" ")})`}
+    >
+      <AvatarSprite sprite={sprite} />
+    </G>
+  ));
+}
+
+/** Draw the registered layers for either a matched pose template or a legacy kit. */
 export function AvatarFigure({
   code,
   portrait = false,
+  creatorCloseUp = false,
+  garmentFocus,
   size = 300,
   pose = "relaxed",
+  itemIds,
 }: Readonly<{
   code?: string | null;
   portrait?: boolean;
+  creatorCloseUp?: boolean;
+  garmentFocus?: "Trousers" | "Boots";
   size?: number;
   pose?: "neutral" | "relaxed";
+  itemIds?: readonly string[];
 }>) {
   const look = decodeAvatar(code);
   const poseIndex = pose === "neutral" ? 0 : look.pose;
-  const body = kitBody(look.outfit, look.build, poseIndex, look.bodyType);
-  const face = kitFace(look.face, poseIndex),
-    hair = kitHair(look.hairStyle, poseIndex);
+  const template = poseTemplateFor(look, poseIndex);
+  const equippedItems = itemIds ?? look.itemIds;
+  const partLayers =
+    template || equippedItems?.length
+      ? avatarItemLayers(look, poseIndex, template, equippedItems)
+      : undefined;
+  const bodyAttachments = <Attachments layers={partLayers?.underArms} />;
+  const anatomy = template && poseAnatomy(template, look);
+  const face = template
+    ? undefined
+    : faceSprite(look.face, poseIndex, look.skin, look.jaw);
+  const eyes = anatomy
+    ? anatomy.lids
+    : faceEyeSprite(look.face, poseIndex, look.skin, look.eyeShape);
+  const eyeballs =
+    anatomy?.eyes ??
+    eyeballSprite(look.face, poseIndex, look.eyeShape, look.eyeColor);
+  const hair = poseHairFit(look, poseIndex, template);
+  const scarf =
+    look.accessory === 5 || look.extra === 2
+      ? template
+        ? poseScarfFit(template)
+        : fittedScarf(look, poseIndex)
+      : null;
   const id = `avatar-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const bodyId = `${id}-skin-body-${look.outfit}-${look.bodyType}-${look.build}-${poseIndex}-${look.skin}`;
-  const faceId = `${id}-skin-face-${look.face}-${poseIndex}-${look.skin}`;
-  const hairId = `${id}-hair-${look.hairColor}-${poseIndex}`,
-    scarfId = `${id}-scarf-${look.scarfColor}`;
+  const scarfId = `${id}-scarf-${look.scarfColor}`;
+  const boots = partLayers?.footwear;
+  const trousers = portrait ? undefined : partLayers?.trousers;
+  const dyedFabric = trousers && (
+    <G clipPath={`url(#${id}-fabric)`}>
+      <AvatarSprite sprite={trousers.sprite} filter={`url(#${id}-dye)`} />
+    </G>
+  );
+  const bodyFitId = `${id}-jaw-fit`;
   const filterUnits =
     Platform.OS === "android" ? "userSpaceOnUse" : "objectBoundingBox";
   const colorSpace =
     Platform.OS === "web" ? { colorInterpolationFilters: "sRGB" } : {};
-  const gearWidths =
-    look.bodyType === 1 ? [1, 1.08, 1.19, 0.96] : [1, 1.15, 1.22, 0.94];
-  const broad = gearWidths[look.build];
+  const gear = fittedGear(look);
+  const head = headRegistration(look, poseIndex);
+  const headTransform = template
+    ? undefined
+    : `translate(${head.x} ${head.y}) scale(${head.scale})`;
+  const shade = throatShadow(look, poseIndex);
+  const rearHair = hair?.rear && (
+    <G transform={headTransform}>
+      <AvatarSprite {...hair.rear} />
+    </G>
+  );
   const { cranialCenterX, soleY } = avatarRig;
+  const scale = fullAvatarScale(look.build);
+  // Frame the real join with the adjoining garment. Keep the same rig scale
+  // for every build so the cuff and sole stay in shot on petite travelers.
+  const frame =
+    garmentFocus === "Boots"
+      ? [45, 490, 310, 310]
+      : garmentFocus === "Trousers"
+        ? [48, 334, 304, 466]
+        : creatorCloseUp
+          ? creatorAvatarFrame
+          : portrait
+            ? avatarBadgeFrame
+            : fullAvatarFrame;
+  const width =
+    creatorCloseUp || garmentFocus
+      ? size * (frame[2] / frame[3])
+      : portrait
+        ? size
+        : size * 0.55;
   const transform =
-    !portrait && look.build === petiteBuild
-      ? `translate(${cranialCenterX} ${soleY}) scale(0.94) translate(-${cranialCenterX} -${soleY})`
+    !portrait && !creatorCloseUp && !garmentFocus && scale !== 1
+      ? `translate(${cranialCenterX} ${soleY}) scale(${scale}) translate(-${cranialCenterX} -${soleY})`
       : undefined;
   return (
     <View
@@ -76,63 +200,56 @@ export function AvatarFigure({
       accessibilityRole="image"
       accessibilityLabel="Your customizable traveler avatar"
       style={{
-        width: portrait ? size : size * 0.55,
+        width,
         alignSelf: "center",
         height: size,
         alignItems: "center",
         overflow: "hidden",
-        borderRadius: portrait ? size / 2 : 20,
+        borderRadius:
+          portrait && !creatorCloseUp ? size / 2 : creatorCloseUp ? 0 : 20,
       }}
     >
-      <Svg
-        width={portrait ? size : size * 0.55}
-        height={size}
-        viewBox={portrait ? "128 64 144 164" : "0 -20 400 840"}
-      >
+      <Svg width={width} height={size} viewBox={frame.join(" ")}>
         <Defs>
-          <Filter
-            id={bodyId}
-            {...colorSpace}
-            filterUnits={filterUnits}
-            x="-10%"
-            y="-10%"
-            width="120%"
-            height="120%"
-          >
-            <FeColorMatrix
-              type="matrix"
-              values={skinColorMatrix(look.skin, body.skinReference!)}
-            />
-          </Filter>
-          <Filter
-            id={faceId}
-            {...colorSpace}
-            filterUnits={filterUnits}
-            x="-10%"
-            y="-10%"
-            width="120%"
-            height="120%"
-          >
-            <FeColorMatrix
-              type="matrix"
-              values={skinColorMatrix(look.skin, face.skinReference!)}
-            />
-          </Filter>
-          <Filter
-            id={hairId}
-            {...colorSpace}
-            filterUnits={filterUnits}
-            x="-10%"
-            y="-10%"
-            width="120%"
-            height="120%"
-          >
-            <FeColorMatrix
-              type="matrix"
-              values={hairColorMatrix(look.hairColor)}
-            />
-          </Filter>
-          {look.scarfColor > 0 && (
+          {trousers && (
+            <>
+              <ClipPath id={id + "-fabric"}>
+                <Path d={trousers.path} />
+              </ClipPath>
+              <Filter
+                id={id + "-dye"}
+                {...colorSpace}
+                filterUnits={filterUnits}
+                x="-10%"
+                y="-10%"
+                width="120%"
+                height="120%"
+              >
+                <FeColorMatrix
+                  type="matrix"
+                  values={clothMatrix(trouserColors[trousers.dye], 2.55)}
+                />
+              </Filter>
+            </>
+          )}
+          {boots && (
+            <ClipPath id={id + "-cuffs"}>
+              <Rect x={0} y={0} width={400} height={ankleY + 1} />
+            </ClipPath>
+          )}
+          {!template && (
+            <RadialGradient id={id + "-chin"} cx="50%" cy="50%" r="50%">
+              <Stop offset="0" stopColor="#32191b" stopOpacity={0.46} />
+              <Stop offset="0.48" stopColor="#32191b" stopOpacity={0.32} />
+              <Stop offset="1" stopColor="#32191b" stopOpacity={0} />
+            </RadialGradient>
+          )}
+          {!template && (
+            <ClipPath id={bodyFitId}>
+              <Path d={jawBodyMask(look, poseIndex)} />
+            </ClipPath>
+          )}
+          {scarf && look.scarfColor > 0 && (
             <Filter
               id={scarfId}
               {...colorSpace}
@@ -144,68 +261,82 @@ export function AvatarFigure({
             >
               <FeColorMatrix
                 type="matrix"
-                values={scarfColorMatrix(scarfColors[look.scarfColor])}
+                values={clothMatrix(scarfColors[look.scarfColor])}
               />
             </Filter>
           )}
         </Defs>
         <G transform={transform}>
-          {look.accessory === 3 && (
+          <Attachments layers={partLayers?.rear} />
+          {gear && look.accessory === 3 && <AvatarSprite {...gear} />}
+          {scarf && (
             <AvatarSprite
-              sprite={{
-                atlas: gearAtlas,
-                region: [1070, 30, 704, 825],
-                placement: [75 - (broad - 1) * 100, 173, 250 * broad, 570],
-              }}
-              mask="M1110 30H1774V855H1070V590H1110Z"
-            />
-          )}
-          <G id={`${id}-body`}>
-            <SkinSprite sprite={body} filter={`url(#${bodyId})`} />
-          </G>
-          {look.accessory === 1 && (
-            <AvatarSprite
-              sprite={{
-                atlas: gearAtlas,
-                region: [45, 65, 490, 720],
-                placement: [146 - (broad - 1) * 50, 190, 130 * broad, 191],
-              }}
-            />
-          )}
-          {look.accessory === 2 && (
-            <AvatarSprite
-              sprite={{
-                atlas: gearAtlas,
-                region: [580, 340, 530, 230],
-                placement: [145 - (broad - 1) * 50, 368, 115 * broad, 50],
-              }}
-            />
-          )}
-          <G id={`${id}-face`}>
-            <SkinSprite sprite={face} filter={`url(#${faceId})`} />
-          </G>
-          {(look.accessory === 5 || look.extra === 2) && (
-            <AvatarSprite
-              sprite={{
-                atlas: extraAtlas,
-                region: [1025, 105, 725, 695],
-                placement: [167, 171, 70, 64],
-              }}
+              sprite={fittedScarfLining(scarf)}
               filter={look.scarfColor > 0 ? `url(#${scarfId})` : undefined}
             />
           )}
-          {(look.accessory === 4 || look.extra === 1) && (
+          {scarf && (
             <AvatarSprite
-              sprite={{
-                atlas: extraAtlas,
-                region: [45, 300, 845, 315],
-                placement: headPlacement([165, 112, 70, 26]),
-              }}
+              sprite={scarf}
+              mask={scarfMasks.rear}
+              filter={look.scarfColor > 0 ? `url(#${scarfId})` : undefined}
             />
           )}
+          {template && rearHair}
+          <G
+            id={`${id}-body`}
+            clipPath={template ? undefined : `url(#${bodyFitId})`}
+          >
+            <G clipPath={boots ? "url(#" + id + "-cuffs)" : undefined}>
+              {template && partLayers ? (
+                <TemplateBody
+                  template={template}
+                  look={look}
+                  wardrobe={partLayers.wardrobe}
+                >
+                  {dyedFabric}
+                  {bodyAttachments}
+                </TemplateBody>
+              ) : (
+                <BodySprite look={look} pose={poseIndex}>
+                  {dyedFabric}
+                  {bodyAttachments}
+                </BodySprite>
+              )}
+            </G>
+            {!template && <Ellipse {...shade} fill={`url(#${id}-chin)`} />}
+            {boots && <AvatarSprite sprite={boots} />}
+          </G>
+          {gear && look.accessory !== 3 && <AvatarSprite {...gear} />}
+          {!template && rearHair}
+          {scarf && (
+            <AvatarSprite
+              sprite={scarf}
+              mask={scarfMasks.front}
+              filter={look.scarfColor > 0 ? `url(#${scarfId})` : undefined}
+            />
+          )}
+          <G transform={headTransform}>
+            <G id={`${id}-face`}>
+              {face && <AvatarSprite sprite={face} />}
+              {partLayers?.features.map((sprite, index) => (
+                <AvatarSprite key={index} sprite={sprite} />
+              ))}
+              {eyes && <AvatarSprite sprite={eyes} />}
+              <AvatarSprite sprite={eyeballs} />
+            </G>
+            {(look.accessory === 4 || look.extra === 1) && (
+              <AvatarGlasses
+                face={look.face}
+                pose={poseIndex}
+                alignment={template && poseGlassesFit(template)}
+              />
+            )}
+          </G>
+          <Attachments layers={partLayers?.front} />
           {hair && (
-            <G id={`${id}-hair-layer`}>
-              <AvatarSprite sprite={hair} filter={`url(#${hairId})`} />
+            <G id={`${id}-hair-layer`} transform={headTransform}>
+              <AvatarSprite {...hair.front} />
             </G>
           )}
         </G>
@@ -213,9 +344,17 @@ export function AvatarFigure({
     </View>
   );
 }
-function scarfColorMatrix(color: string) {
+// Midtone swatches. Multiply the luminance of the original fabric so the
+// seams, folds and reflected light survive on every body and pose.
+export const trouserColors = {
+  indigo: "#39577c",
+  pine: "#3c6857",
+  wine: "#83404c",
+};
+function clothMatrix(color: string, gain = 1) {
   const channels = [1, 3, 5].map(
-    (offset) => Number.parseInt(color.slice(offset, offset + 2), 16) / 255,
+    (offset) =>
+      (Number.parseInt(color.slice(offset, offset + 2), 16) * gain) / 255,
   );
   return (
     channels
@@ -230,34 +369,29 @@ function scarfColorMatrix(color: string) {
 export function OutfitPreview({
   code,
   size = 88,
-}: Readonly<{ code: string; size?: number }>) {
-  const look = decodeAvatar(code),
-    body = kitBody(look.outfit, look.build, look.pose, look.bodyType);
-  const id = `outfit-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}-${look.skin}-${look.outfit}-${look.bodyType}-${look.build}-${look.pose}`;
+  itemIds,
+}: Readonly<{ code: string; size?: number; itemIds?: readonly string[] }>) {
+  const look = decodeAvatar(code);
+  const template = poseTemplateFor(look, look.pose);
   return (
     <View aria-hidden pointerEvents="none">
       <Svg width={size} height={size} viewBox="60 218 280 240">
-        <Defs>
-          <Filter
-            id={id}
-            filterUnits={
-              Platform.OS === "android" ? "userSpaceOnUse" : "objectBoundingBox"
+        {template ? (
+          <TemplateBody
+            template={template}
+            look={look}
+            wardrobe={
+              avatarItemLayers(
+                look,
+                look.pose,
+                template,
+                itemIds ?? look.itemIds,
+              ).wardrobe
             }
-            {...(Platform.OS === "web"
-              ? { colorInterpolationFilters: "sRGB" }
-              : {})}
-            x="-10%"
-            y="-10%"
-            width="120%"
-            height="120%"
-          >
-            <FeColorMatrix
-              type="matrix"
-              values={skinColorMatrix(look.skin, body.skinReference!)}
-            />
-          </Filter>
-        </Defs>
-        <SkinSprite sprite={body} filter={`url(#${id})`} />
+          />
+        ) : (
+          <BodySprite look={look} pose={look.pose} />
+        )}
       </Svg>
     </View>
   );

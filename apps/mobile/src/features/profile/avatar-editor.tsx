@@ -1,18 +1,40 @@
 import { useAppearanceAutosave } from "./appearance-autosave";
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { useEffect, useState } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import Svg from "react-native-svg";
+import { AvatarSprite } from "./avatar-sprite";
+
+import { useEffect, useState, useRef, type ComponentRef } from "react";
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useAccountSnapshot, useSessionStatus } from "../../session/session";
+import { developmentSignInEnabled } from "../../config/client";
 import type { State } from "../../shared/contracts";
 import { Button, Label, useAppTheme } from "../../shared/ui";
 import { TravelerBackdrop } from "./avatar-backdrop";
-import { AvatarFigure, OutfitPreview } from "./avatar-figure";
+import { AvatarFigure, trouserColors } from "./avatar-figure";
+import { avatarItems } from "./avatar-item-data";
+import {
+  avatarItemAnchors,
+  avatarItemFit,
+  footwearSprite,
+} from "./avatar-item-catalog";
+import { poseTemplateFor } from "./avatar-pose-template";
+import {
+  AvatarFeatureTiles,
+  AvatarItemThumbnail,
+  LegacyAccessoryThumbnail,
+} from "./avatar-option-tiles";
+import { avatarPoseSlots } from "./avatar-pose-slots";
 import {
   accessories,
   poses,
+  relaxedPose,
   roomSlots,
   backdrops,
-  extraAccessories,
   scarfNames,
   scarfColors,
   availableCosmetic,
@@ -23,141 +45,224 @@ import {
   hairColors,
   hairStyles,
   faceNames,
+  eyeShapes,
+  eyeColorNames,
+  jawShapes,
   buildNames,
   bodyTypeNames,
   petiteBuild,
-  starterLooks,
-  outfitPreview,
   outfits,
   skinTones,
   starterAvatar,
-  type AvatarLook,
+  type AvatarOrdinal,
 } from "./avatar-look";
+import { randomizeAvatarSection } from "./avatar-customization";
 import {
-  randomizeAvatarSection,
-  restoreAvatarSection,
-  type AvatarSection,
-} from "./avatar-customization";
+  matchingFace,
+  facesForBody,
+  facePresets,
+  applyFacePreset,
+  toggleAccessory,
+  wornAccessories,
+  selectAvatarItem,
+} from "./avatar-creator-choices";
 
-const editorTabLabels: Partial<Record<AvatarSection | "Looks", string>> = {
-  Identity: "Body",
-  Clothing: "Clothes",
+const creatorTabs = [
+  "Body",
+  "Face",
+  "Hair",
+  "Outfit",
+  "Accessories",
+  "Scene",
+] as const;
+type CreatorTab = (typeof creatorTabs)[number];
+const starterLook = decodeAvatar(starterAvatar);
+const creatorStarter = encodeAvatar({
+  ...starterLook,
+  face: matchingFace(starterLook.face, starterLook.bodyType),
+});
+const creatorGuidance: Record<CreatorTab, string> = {
+  Body: "Choose a body type and build.",
+  Face: "Start with a preset or customize each feature.",
+  Hair: "Choose a hairstyle and color.",
+  Outfit: "Tap an outfit to try it on.",
+  Accessories: "Add jewelry, glasses, a scarf, or earned gear.",
+  Scene: "Try a different pose.",
+};
+type TravelerSetup = {
+  draft: string | null;
+  onChange(code: string): void;
+  onConfirm(): void;
 };
 
-function swatchPalette(slot: keyof AvatarLook) {
+function swatchPalette(slot: AvatarOrdinal) {
   if (slot === "skin") return skinTones;
   return slot === "scarfColor" ? scarfColors : hairColors;
 }
-
 function previewOpacity(pressed: boolean) {
   return pressed ? 0.8 : 1;
 }
 
-function previewLabel(
-  showingSaved: boolean,
-  dirty: boolean,
-  needsInitialSave: boolean,
-) {
-  if (showingSaved) return "Showing saved look — your preview is kept";
-  if (dirty) return "Preview — not saved";
-  return needsInitialSave ? "Starter look" : "Your saved look";
-}
-
 function Wardrobe({
   state,
-  onContinue,
+  setup,
   equipmentOnly = false,
 }: Readonly<{
   state: State;
-  onContinue?: () => void;
+  setup?: TravelerSetup;
   equipmentOnly?: boolean;
 }>) {
   const { styles, colors } = useAppTheme();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const appearance = useAppearanceAutosave();
   const { busy, pending, offline, queuedCount } = useSessionStatus();
   const [advanceCode, setAdvanceCode] = useState<string | null>(null);
   const error = appearance.notice;
-  const [section, setSection] = useState<AvatarSection | "Looks">("Clothing");
+  const [section, setSection] = useState<CreatorTab>(
+    equipmentOnly ? "Outfit" : "Body",
+  );
+  const [clothing, setClothing] = useState<"Looks" | "Trousers" | "Boots">(
+    "Looks",
+  );
   const [history, setHistory] = useState<string[]>([]);
   const [future, setFuture] = useState<string[]>([]);
-  const [comparing, setComparing] = useState(false);
-  const [zoomed, setZoomed] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
   const [pickedBuild, setPickedBuild] = useState(false);
-  const [kept, setKept] = useState<Partial<Record<keyof AvatarLook, boolean>>>(
-    {},
-  );
-  const [equipmentSlot, setEquipmentSlot] = useState<
-    "outfit" | "accessory" | "extra" | "pose" | "backdrop" | null
-  >(null);
-  const saved = state.profile.avatarCode ?? starterAvatar;
-  const choice = appearance.avatarCode;
+  const [zoomOverride, setZoomOverride] = useState<boolean | null>(null);
+  const [editorHeight, setEditorHeight] = useState(0);
+  const [previewRelaxed, setPreviewRelaxed] = useState(false);
+  const optionsScroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [replaceGear, setReplaceGear] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const [comparing, setComparing] = useState(false);
+  const saved = state.profile.avatarCode;
+  const choice = setup
+    ? (setup.draft ?? appearance.previewAvatar ?? saved ?? creatorStarter)
+    : (appearance.previewAvatar ?? saved ?? creatorStarter);
   const look = decodeAvatar(choice);
-  const dirty = choice !== saved;
-  const needsInitialSave = state.profile.avatarCode == null;
-  const showingSaved = comparing && dirty;
+  const bodyFaces = facesForBody(look.bodyType);
+  const faceChoices = bodyFaces.includes(look.face)
+    ? bodyFaces
+    : [look.face, ...bodyFaces];
+  const canPreviewRelaxed =
+    developmentSignInEnabled &&
+    !availableCosmetic(poses[relaxedPose].rewardId, state.entitlements);
+  const displayedPose =
+    canPreviewRelaxed && previewRelaxed ? relaxedPose : look.pose;
   const wearable = canWear(look, state.entitlements);
+  const displayLook = { ...look, pose: displayedPose };
+  const template = poseTemplateFor(displayLook, displayedPose);
+  const anchors = avatarItemAnchors(displayLook, displayedPose, template);
+  const wornItemIds = look.itemIds ?? [];
+  const catalogAccessories = avatarItems.filter(
+    (item) =>
+      ["attachment", "wrap"].includes(avatarPoseSlots[item.slot].kind) &&
+      (availableCosmetic(item.rewardId, state.entitlements) ||
+        wornItemIds.includes(item.id)) &&
+      avatarItemFit(item, displayLook, displayedPose, anchors, template),
+  );
+  const wornCatalogAccessories = catalogAccessories.filter((item) =>
+    wornItemIds.includes(item.id),
+  );
+  const detail =
+    section === "Outfit" && clothing !== "Looks" ? clothing : undefined;
+  const zoomed =
+    zoomOverride ?? (section === "Face" || section === "Hair" || !!detail);
+  const availableHeight = editorHeight || height - 100;
+  const compact = availableHeight < 565;
+  const previewSize = Math.max(
+    96,
+    Math.min(300, availableHeight * (compact ? 0.3 : 0.35)),
+  );
+  const compareCode = comparing ? history.at(-1) : undefined;
+  const { changeAvatar: saveAvatar } = appearance;
+  const onConfirm = setup?.onConfirm;
   useEffect(() => {
     if (
+      advanceCode !== null &&
       advanceCode === choice &&
-      !dirty &&
-      !needsInitialSave &&
+      advanceCode === saved &&
       !busy &&
       !pending &&
       queuedCount === 0 &&
       !error
     )
-      onContinue?.();
+      onConfirm?.();
   }, [
     advanceCode,
     choice,
-    dirty,
-    needsInitialSave,
+    saved,
     busy,
     pending,
     queuedCount,
     error,
-    onContinue,
+    onConfirm,
   ]);
+  const resetTools = () => {
+    setReplaceGear(null);
+    setFeedback("");
+    setComparing(false);
+  };
   const changeAvatar = (code: string) => {
+    resetTools();
     const next = decodeAvatar(code);
+    if (look.itemIds !== undefined && next.itemIds === undefined)
+      next.itemIds = [];
     for (const slot of ["room", ...roomSlots] as const) next[slot] = look[slot];
-    appearance.changeAvatar(encodeAvatar(next));
+    const codeToApply = encodeAvatar(next);
+    if (setup) setup.onChange(codeToApply);
+    else saveAvatar(codeToApply);
   };
   const preview = (code: string) => {
+    resetTools();
     if (code !== choice) {
       setHistory((previous) => [...previous.slice(-19), choice]);
       setFuture([]);
       changeAvatar(code);
     }
-    setComparing(false);
     setAdvanceCode(null);
   };
-  const choose = (slot: keyof AvatarLook, value: number) => {
-    if (slot === "build") setPickedBuild(true);
-    if (slot === "bodyType" && value === look.bodyType) return;
-    const next = { ...look, [slot]: value };
-    if (slot === "bodyType" && onContinue && !pickedBuild) {
-      next.build = value === 1 ? petiteBuild : 1;
-    }
+  const shuffle = (all: boolean) => {
+    const group = section === "Outfit" ? "Clothing" : section;
+    const next = decodeAvatar(
+      randomizeAvatarSection(
+        choice,
+        all ? "All" : group,
+        state.entitlements,
+        {},
+      ),
+    );
+    if (!saved && section === "Body" && !all)
+      next.face = matchingFace(next.face, next.bodyType);
+    if (section === "Body" || all) setPickedBuild(true);
+    if (section === "Scene") setPreviewRelaxed(false);
     preview(encodeAvatar(next));
+    setZoomOverride(null);
   };
-  const keep = (title: string, slot: keyof AvatarLook) => (
-    <Button
-      title={`${kept[slot] ? "Keeping" : "Keep"} ${title.toLowerCase()} when randomizing`}
-      secondary={!kept[slot]}
-      onPress={() =>
-        setKept((current) => ({ ...current, [slot]: !current[slot] }))
-      }
-    />
-  );
-  const options = (title: string, slot: keyof AvatarLook, names: string[]) => (
+  const lookWithChoice = (slot: AvatarOrdinal, value: number) => {
+    const next = { ...look, [slot]: value };
+    if (!saved && slot === "bodyType" && value !== look.bodyType)
+      next.face = matchingFace(next.face, next.bodyType);
+    if (slot === "bodyType" && value !== look.bodyType && setup && !pickedBuild)
+      next.build = value === 1 ? petiteBuild : 1;
+    return next;
+  };
+  const choose = (slot: AvatarOrdinal, value: number) => {
+    if (slot === "pose") setPreviewRelaxed(false);
+    if (slot === "build") setPickedBuild(true);
+    preview(encodeAvatar(lookWithChoice(slot, value)));
+  };
+  const outlineChoices = (slot: AvatarOrdinal, names: string[]) =>
+    names.map((name, index) => ({
+      name,
+      look: { ...lookWithChoice(slot, index), pose: displayedPose },
+      selected: index === look[slot],
+      choose: () => choose(slot, index),
+    }));
+  const options = (title: string, slot: AvatarOrdinal, names: string[]) => (
     <View style={{ gap: 8 }}>
       <Text accessibilityRole="header" style={styles.subtitle}>
         {title}
       </Text>
-      {advanced && keep(title, slot)}
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={title}
@@ -227,18 +332,13 @@ function Wardrobe({
       </View>
     </View>
   );
-  const wardrobe = (
-    title: string,
-    slot: "outfit" | "accessory",
-    items: typeof outfits,
-  ) => (
+  const wardrobe = () => (
     <View style={{ gap: 8 }}>
       <Text accessibilityRole="header" style={styles.subtitle}>
-        {title}
+        Complete outfits
       </Text>
-      {advanced && keep(title, slot)}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
-        {items.map((item, index) => {
+        {outfits.map((item, index) => {
           const unlocked = availableCosmetic(item.rewardId, state.entitlements);
           if (!unlocked) return null;
           const reward = state.entitlements.find(
@@ -249,35 +349,51 @@ function Wardrobe({
               key={item.name}
               style={{
                 gap: 4,
-                flexBasis: slot === "outfit" ? "30%" : "100%",
+                flexBasis: "30%",
+                maxWidth: "32%",
                 flexGrow: 1,
               }}
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`${look[slot] === index ? "Selected preview: " : ""}${item.name}`}
-                onPress={() => choose(slot, index)}
+                accessibilityState={{ selected: look.outfit === index }}
+                accessibilityLabel={`${look.outfit === index ? "Selected preview: " : ""}${item.name}`}
+                onPress={() => choose("outfit", index)}
                 style={({ pressed }) => ({
-                  minHeight: slot === "outfit" ? 120 : 48,
-                  borderWidth: look[slot] === index ? 2 : 1,
+                  minHeight: 120,
+                  borderWidth: look.outfit === index ? 2 : 1,
                   borderColor:
-                    look[slot] === index ? colors.ochre : colors.line,
+                    look.outfit === index ? colors.ochre : colors.line,
                   borderRadius: 12,
                   padding: 8,
                   alignItems: "center",
                   justifyContent: "center",
                   gap: 6,
                   backgroundColor:
-                    look[slot] === index ? colors.card : colors.paper,
+                    look.outfit === index ? colors.card : colors.paper,
                   opacity: pressed ? 0.8 : 1,
                 })}
               >
-                {slot === "outfit" && (
-                  <OutfitPreview
-                    code={encodeAvatar({ ...look, outfit: index })}
-                    size={76}
+                <View aria-hidden pointerEvents="none">
+                  <AvatarFigure
+                    code={encodeAvatar({
+                      ...displayLook,
+                      outfit: index,
+                      accessory: 0,
+                      extra: 0,
+                      itemIds: look.itemIds?.filter((id) =>
+                        avatarItems.some(
+                          (item) =>
+                            item.id === id &&
+                            (item.slot === "nose" ||
+                              item.slot === "shoes" ||
+                              item.slot === "pants"),
+                        ),
+                      ),
+                    })}
+                    size={108}
                   />
-                )}
+                </View>
                 <Text
                   style={[styles.text, { fontSize: 13, textAlign: "center" }]}
                 >
@@ -286,9 +402,7 @@ function Wardrobe({
               </Pressable>
               {item.rewardId && (
                 <Label style={styles.muted}>
-                  {unlocked ? "Unlocked by" : "Earn"}{" "}
-                  {reward?.name ?? "the matching reward"}
-                  {unlocked ? "." : " to wear this."}
+                  Unlocked by {reward?.name ?? "the matching reward"}.
                 </Label>
               )}
             </View>
@@ -297,24 +411,39 @@ function Wardrobe({
       </View>
     </View>
   );
-  const sceneOptions = (slot: "pose" | "backdrop", items: typeof poses) => (
+  const dyes = avatarItems.filter(
+    (item) =>
+      item.trouserDye && availableCosmetic(item.rewardId, state.entitlements),
+  );
+  const chosenDye = dyes.find((item) => wornItemIds.includes(item.id));
+  const boots = avatarItems.filter(
+    (item) =>
+      item.footwear !== undefined &&
+      availableCosmetic(item.rewardId, state.entitlements),
+  );
+  const chosenBoots = boots.find((item) => wornItemIds.includes(item.id));
+  const canChooseBackdrop =
+    backdrops.filter((item) =>
+      availableCosmetic(item.rewardId, state.entitlements),
+    ).length > 1;
+  const backdropOptions = canChooseBackdrop && (
     <View
       accessibilityRole="radiogroup"
-      accessibilityLabel={slot === "pose" ? "Pose" : "Background"}
+      accessibilityLabel="Background"
       style={{ gap: 10 }}
     >
       <Text accessibilityRole="header" style={styles.subtitle}>
-        {slot === "pose" ? "Choose a pose" : "Choose a background"}
+        Choose a background
       </Text>
-      {items.map((item, index) =>
+      {backdrops.map((item, index) =>
         availableCosmetic(item.rewardId, state.entitlements) ? (
           <Pressable
             key={item.name}
             accessibilityRole="radio"
-            aria-checked={look[slot] === index}
+            aria-checked={look.backdrop === index}
             accessibilityLabel={item.name}
-            accessibilityState={{ checked: look[slot] === index }}
-            onPress={() => choose(slot, index)}
+            accessibilityState={{ checked: look.backdrop === index }}
+            onPress={() => choose("backdrop", index)}
             style={({ pressed }) => ({
               minHeight: 48,
               padding: 12,
@@ -324,7 +453,7 @@ function Wardrobe({
               alignItems: "center",
               justifyContent: "center",
               backgroundColor:
-                look[slot] === index ? colors.gold : colors.paper,
+                look.backdrop === index ? colors.gold : colors.paper,
               opacity: pressed ? 0.8 : 1,
             })}
           >
@@ -333,7 +462,7 @@ function Wardrobe({
                 styles.text,
                 {
                   fontFamily: "QuestSansBold",
-                  color: look[slot] === index ? colors.onGold : colors.ink,
+                  color: look.backdrop === index ? colors.onGold : colors.ink,
                 },
               ]}
             >
@@ -343,441 +472,874 @@ function Wardrobe({
         ) : null,
       )}
       <Label style={styles.muted}>
-        More {slot === "pose" ? "poses" : "backgrounds"} unlock through quest
-        rewards. See Progress for your next unlock.
+        More backgrounds unlock through quest rewards.
       </Label>
     </View>
   );
-  if (equipmentOnly)
-    return (
-      <View style={{ gap: 18 }}>
-        <Label>
-          Your traveler, ready for the day. Tap a slot to change what you wear.
-        </Label>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ flex: 1, alignItems: "center", overflow: "hidden" }}>
-            <TravelerBackdrop
-              avatarCode={choice}
-              width={Math.max(144, Math.min(width, 780) / 2 - 22)}
-              height={330}
-              portrait
-            />
-            <AvatarFigure code={choice} size={330} pose="relaxed" />
-          </View>
-          <View style={{ flex: 1, gap: 12 }}>
-            {(
-              [
-                {
-                  slot: "outfit",
-                  title: "Clothing",
-                  icon: "shirt-outline",
-                  name: outfits[look.outfit].name,
-                },
-                {
-                  slot: "accessory",
-                  title: "Gear",
-                  icon: "bag-handle-outline",
-                  name: accessories[look.accessory].name,
-                },
-                {
-                  slot: "extra",
-                  title: "Extra accessory",
-                  icon: "glasses-outline",
-                  name: extraAccessories[look.extra].replace(/^Add /, ""),
-                },
-              ] as const
-            ).map((item) => (
-              <Pressable
-                key={item.slot}
-                accessibilityRole="button"
-                accessibilityLabel={`Change ${item.title.toLowerCase()}, equipped: ${item.name}`}
-                accessibilityState={{ expanded: equipmentSlot === item.slot }}
-                aria-expanded={equipmentSlot === item.slot}
-                onPress={() =>
-                  setEquipmentSlot(
-                    equipmentSlot === item.slot ? null : item.slot,
-                  )
-                }
-                style={{
-                  minHeight: 92,
-                  padding: 12,
-                  borderRadius: 12,
-                  borderWidth: equipmentSlot === item.slot ? 2 : 1,
-                  borderColor:
-                    equipmentSlot === item.slot ? colors.ochre : colors.line,
-                  backgroundColor: colors.card,
-                  gap: 5,
-                }}
-              >
-                <Ionicons
-                  name={item.icon}
-                  size={22}
-                  color={colors.green}
-                  accessible={false}
-                />
-                <Text style={[styles.muted, { fontSize: 12 }]}>
-                  {item.title}
-                </Text>
-                <Text
-                  style={[styles.text, { fontSize: 14, fontWeight: "600" }]}
-                >
-                  {item.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-        <View style={{ flexDirection: "row", gap: 10 }}>
-          {(
-            [
-              {
-                slot: "pose",
-                title: "Pose",
-                name: poses[look.pose].name,
-                icon: "body-outline",
-              },
-              {
-                slot: "backdrop",
-                title: "Background",
-                name: backdrops[look.backdrop].name,
-                icon: "image-outline",
-              },
-            ] as const
-          ).map((item) => (
-            <Pressable
-              key={item.slot}
-              accessibilityRole="button"
-              accessibilityLabel={`Change ${item.title.toLowerCase()}, equipped: ${item.name}`}
-              accessibilityState={{ expanded: equipmentSlot === item.slot }}
-              aria-expanded={equipmentSlot === item.slot}
-              onPress={() =>
-                setEquipmentSlot(equipmentSlot === item.slot ? null : item.slot)
-              }
-              style={{
-                flex: 1,
-                minHeight: 82,
-                padding: 12,
-                gap: 5,
-                borderRadius: 12,
-                borderWidth: equipmentSlot === item.slot ? 2 : 1,
-                borderColor:
-                  equipmentSlot === item.slot ? colors.ochre : colors.line,
-                backgroundColor: colors.card,
-              }}
-            >
-              <Ionicons
-                name={item.icon}
-                size={22}
-                color={colors.green}
-                accessible={false}
-              />
-              <Text style={[styles.muted, { fontSize: 12 }]}>{item.title}</Text>
-              <Text
-                style={[
-                  styles.text,
-                  { fontSize: 14, fontFamily: "QuestSansBold" },
-                ]}
-              >
-                {item.name}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-        {equipmentSlot === "pose" && sceneOptions("pose", poses)}
-        {equipmentSlot === "backdrop" && sceneOptions("backdrop", backdrops)}
-        <Label style={styles.muted}>{"Your equipped look"}</Label>
-        {equipmentSlot === "outfit" && (
-          <>
-            <Label style={styles.muted}>
-              Each outfit includes its top, trousers and shoes.
-            </Label>
-            {wardrobe("Choose clothing", "outfit", outfits)}
-          </>
-        )}
-        {equipmentSlot === "accessory" &&
-          wardrobe("Choose gear", "accessory", accessories)}
-        {equipmentSlot === "extra" &&
-          options("Choose an extra accessory", "extra", extraAccessories)}
-        {(equipmentSlot === "extra" || equipmentSlot === "accessory") &&
-          (look.extra === 2 || look.accessory === 5) &&
-          options("Scarf color", "scarfColor", scarfNames)}
-        {equipmentSlot && (
-          <Button
-            title="Done choosing"
-            secondary
-            onPress={() => setEquipmentSlot(null)}
-          />
-        )}
-        <Label style={styles.muted}>Changes save automatically.</Label>
-        {offline && (
-          <Label>
-            Your choices stay here while offline. Reconnect to save them.
-          </Label>
-        )}
-        {!wearable && (
-          <Label>
-            An item is no longer available. Choose an item you own before
-            saving.
-          </Label>
-        )}
-      </View>
+
+  const selectedAccessories = wornAccessories(look);
+  const wearAccessory = (index: number, replace?: number) => {
+    const next = toggleAccessory(look, index, replace);
+    if (!next) {
+      optionsScroll.current?.scrollTo?.({ y: 0, animated: false });
+      setReplaceGear(index);
+      setFeedback("");
+      return;
+    }
+    const displaced = selectedAccessories.find(
+      (id) => id !== index && !wornAccessories(next).includes(id),
     );
+    preview(encodeAvatar(next));
+    if (displaced)
+      setFeedback(
+        accessories[index].name +
+          " replaced " +
+          accessories[displaced].name +
+          ".",
+      );
+    setZoomOverride(index === 4);
+  };
+  const tabs = equipmentOnly ? creatorTabs.slice(3) : creatorTabs;
+  const nextSection = creatorTabs[creatorTabs.indexOf(section) + 1];
+  const waitingForSave = advanceCode !== null && !error;
+  const chooseSection = (name: CreatorTab) => {
+    resetTools();
+    setSection(name);
+    setClothing("Looks");
+    setZoomOverride(null);
+  };
+  const tabButtons = tabs.map((name) => (
+    <Pressable
+      key={name}
+      accessibilityRole="tab"
+      aria-selected={section === name}
+      accessibilityState={{ selected: section === name }}
+      onPress={() => chooseSection(name)}
+      style={{
+        minHeight: 44,
+        flexBasis: width < 610 && !compact ? "30%" : undefined,
+        flexGrow: 1,
+        alignItems: "center",
+        paddingHorizontal: compact ? 12 : 4,
+        justifyContent: "center",
+        borderRadius: 12,
+        backgroundColor: section === name ? colors.green : colors.card,
+      }}
+    >
+      <Text
+        style={[
+          styles.text,
+          {
+            color: section === name ? colors.onGold : colors.ink,
+            fontWeight: section === name ? "700" : "400",
+          },
+        ]}
+      >
+        {name}
+      </Text>
+    </Pressable>
+  ));
+  if (!appearance.draftReady)
+    return <Label>{appearance.notice || "Opening your traveler…"}</Label>;
   return (
-    <View style={{ gap: 12 }}>
-      <Label>
-        Make this character your own. Everything shown here is ready to wear.
-      </Label>
-      {options("Body type", "bodyType", bodyTypeNames)}
-      {options("Build", "build", buildNames)}
-      <View style={{ alignItems: "center" }}>
+    <View
+      testID="avatar-creator"
+      onLayout={(event) => setEditorHeight(event.nativeEvent.layout.height)}
+      style={{ flex: 1, minHeight: 0, gap: 8 }}
+    >
+      <View
+        testID="creator-preview"
+        style={{
+          height: previewSize,
+          overflow: "hidden",
+          borderRadius: 18,
+          backgroundColor: colors.card,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <TravelerBackdrop
+          avatarCode={compareCode ?? choice}
+          width={Math.min(width - 32, 748)}
+          height={previewSize}
+        />
         <AvatarFigure
-          code={showingSaved ? saved : choice}
-          portrait={zoomed}
-          size={zoomed ? 180 : 292}
+          code={compareCode ?? encodeAvatar(displayLook)}
+          creatorCloseUp={zoomed && !detail}
+          garmentFocus={zoomed ? detail : undefined}
+          size={previewSize}
         />
-      </View>
-      {advanced && (
-        <Button
-          title={zoomed ? "Show full traveler" : "Zoom in on face"}
-          secondary
-          onPress={() => setZoomed((current) => !current)}
-        />
-      )}
-      {(dirty || advanced) && (
-        <Label style={{ fontSize: 12 }}>
-          {showingSaved
-            ? previewLabel(true, dirty, needsInitialSave)
-            : "Changes save automatically."}
-        </Label>
-      )}
-      {advanced && dirty && (
-        <Button
-          title={showingSaved ? "Return to preview" : "Compare saved look"}
-          secondary
-          onPress={() => setComparing((current) => !current)}
-        />
-      )}
-      {advanced && history.length > 0 && (
-        <Button
-          title="Undo preview edit"
-          secondary
-          onPress={() => {
-            setFuture((previous) => [...previous.slice(-19), choice]);
-            changeAvatar(history.at(-1)!);
-            setHistory((previous) => previous.slice(0, -1));
-            setComparing(false);
-          }}
-        />
-      )}
-      {advanced && future.length > 0 && (
-        <Button
-          title="Redo preview edit"
-          secondary
-          onPress={() => {
-            setHistory((previous) => [...previous.slice(-19), choice]);
-            changeAvatar(future.at(-1)!);
-            setFuture((previous) => previous.slice(0, -1));
-            setComparing(false);
-          }}
-        />
-      )}
-      {advanced && (
-        <View style={{ gap: 8 }}>
-          <Button
-            title="Surprise me"
-            secondary
-            onPress={() =>
-              preview(
-                randomizeAvatarSection(choice, "All", state.entitlements, kept),
-              )
-            }
-          />
-        </View>
-      )}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {(
-          (advanced
-            ? ["Identity", "Hair", "Clothing", "Accessories", "Looks"]
-            : ["Identity", "Hair", "Clothing"]) as readonly (
-            AvatarSection | "Looks"
-          )[]
-        ).map((name) => (
+        {history.length > 0 && (
           <Pressable
-            key={name}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: section === name }}
-            onPress={() => setSection(name)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: comparing }}
+            accessibilityLabel={
+              comparing ? "Show current look" : "Compare previous look"
+            }
+            onPress={() => setComparing(!comparing)}
             style={{
-              minHeight: 48,
-              paddingHorizontal: 14,
-              paddingVertical: 12,
-              flexGrow: 1,
-              alignItems: "center",
-              borderBottomWidth: section === name ? 3 : 1,
-              borderBottomColor: section === name ? colors.ochre : colors.line,
-              backgroundColor: colors.paper,
+              position: "absolute",
+              left: 8,
+              top: 8,
+              minHeight: 44,
+              justifyContent: "center",
+              paddingHorizontal: 10,
+              borderRadius: 14,
+              backgroundColor: comparing ? colors.green : colors.paper,
             }}
           >
             <Text
               style={[
                 styles.text,
-                { fontWeight: section === name ? "700" : "400" },
+                {
+                  fontSize: 13,
+                  color: comparing ? colors.onGold : colors.green,
+                },
               ]}
             >
-              {editorTabLabels[name] ?? name}
+              {comparing ? "Previous · Back" : "Compare"}
             </Text>
           </Pressable>
-        ))}
+        )}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            zoomed
+              ? "Show full traveler"
+              : detail
+                ? "Zoom in on " + detail.toLowerCase()
+                : "Zoom in on face"
+          }
+          onPress={() => setZoomOverride(!zoomed)}
+          style={{
+            position: "absolute",
+            right: 8,
+            ...(detail && zoomed ? { top: 8 } : { bottom: 8 }),
+            minHeight: 44,
+            paddingHorizontal: 9,
+            justifyContent: "center",
+            borderRadius: 12,
+            backgroundColor: colors.paper,
+          }}
+        >
+          <Text style={styles.text}>
+            {zoomed ? "Full body" : detail ? detail + " view" : "Face close-up"}
+          </Text>
+        </Pressable>
       </View>
-      {advanced && section !== "Looks" && (
-        <View style={{ gap: 8 }}>
-          <Label>
-            Try just this part of your look. Your other choices stay as you made
-            them.
-          </Label>
-          <Button
-            title={`Randomize ${section.toLowerCase()} only`}
-            secondary
-            onPress={() =>
-              preview(
-                randomizeAvatarSection(
-                  choice,
-                  section,
-                  state.entitlements,
-                  kept,
-                ),
-              )
-            }
-          />
-          <Button
-            title={`Restore saved ${section.toLowerCase()}`}
-            secondary
-            disabled={restoreAvatarSection(choice, saved, section) === choice}
-            onPress={() =>
-              preview(restoreAvatarSection(choice, saved, section))
-            }
-          />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={"Shuffle " + section.toLowerCase()}
+          onPress={() => shuffle(false)}
+          style={{
+            flex: 1,
+            minHeight: 46,
+            paddingHorizontal: 4,
+            backgroundColor: colors.green,
+            justifyContent: "center",
+            alignItems: "center",
+            borderRadius: 14,
+          }}
+        >
+          <Text
+            style={[
+              styles.text,
+              {
+                fontFamily: "QuestSansBold",
+                fontSize: 14,
+                color: colors.onGold,
+                textAlign: "center",
+              },
+            ]}
+          >
+            {section === "Accessories"
+              ? "Shuffle gear"
+              : "Shuffle " + section.toLowerCase()}
+          </Text>
+        </Pressable>
+        {!equipmentOnly && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Randomize"
+            accessibilityHint="Shuffle your entire traveler"
+            onPress={() => shuffle(true)}
+            style={{
+              minHeight: 46,
+              paddingHorizontal: 8,
+              justifyContent: "center",
+              alignItems: "center",
+              borderRadius: 14,
+              backgroundColor: colors.card,
+            }}
+          >
+            <Text style={[styles.text, { fontSize: 14, color: colors.green }]}>
+              Randomize
+            </Text>
+          </Pressable>
+        )}
+        {history.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Undo"
+            style={{
+              minHeight: 46,
+              minWidth: 44,
+              justifyContent: "center",
+              alignItems: "center",
+              backgroundColor: colors.card,
+              borderRadius: 12,
+            }}
+            onPress={() => {
+              setFuture((previous) => [...previous.slice(-19), choice]);
+              changeAvatar(history.at(-1)!);
+              setHistory((previous) => previous.slice(0, -1));
+              setAdvanceCode(null);
+            }}
+          >
+            <Text style={[styles.text, { fontSize: 14, color: colors.green }]}>
+              Undo
+            </Text>
+          </Pressable>
+        )}
+        {future.length > 0 && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Redo"
+            style={{
+              minHeight: 46,
+              minWidth: 44,
+              justifyContent: "center",
+              alignItems: "center",
+              backgroundColor: colors.card,
+              borderRadius: 12,
+            }}
+            onPress={() => {
+              setHistory((previous) => [...previous.slice(-19), choice]);
+              changeAvatar(future.at(-1)!);
+              setFuture((previous) => previous.slice(0, -1));
+              setAdvanceCode(null);
+            }}
+          >
+            <Text style={[styles.text, { fontSize: 14, color: colors.green }]}>
+              Redo
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      {compact ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, flexShrink: 0 }}
+          contentContainerStyle={{ gap: 4 }}
+        >
+          {tabButtons}
+        </ScrollView>
+      ) : (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+          {tabButtons}
         </View>
       )}
-      {section === "Looks" && (
-        <View style={{ gap: 8 }}>
-          <Label>
-            Choose an outfit. Your face, skin tone and hair stay the same.
-          </Label>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-            {starterLooks.map((preset) => (
-              <View
-                key={preset.name}
+      {section === "Outfit" && (
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          {(["Looks", "Trousers", "Boots"] as const).map((part) => {
+            const active = part === clothing;
+            return (
+              <Pressable
+                key={part}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={part}
+                onPress={() => {
+                  setClothing(part);
+                  setZoomOverride(null);
+                  setComparing(false);
+                }}
                 style={{
-                  flexBasis: 120,
-                  flexGrow: 1,
+                  flex: 1,
                   alignItems: "center",
-                  gap: 8,
+                  justifyContent: "center",
+                  minHeight: 44,
+                  borderBottomWidth: active ? 3 : 1,
+                  borderBottomColor: active ? colors.ochre : colors.line,
                 }}
               >
-                <AvatarFigure
-                  code={outfitPreview(choice, preset.code)}
-                  size={140}
-                />
-                <Button
-                  title={preset.name}
-                  secondary
-                  onPress={() => {
-                    preview(outfitPreview(choice, preset.code));
-                  }}
-                />
-              </View>
-            ))}
-          </View>
+                <Text
+                  style={[
+                    styles.text,
+                    {
+                      fontSize: 15,
+                      color: active ? colors.ink : colors.green,
+                      fontFamily: active ? "QuestSansBold" : "QuestSans",
+                    },
+                  ]}
+                >
+                  {part}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
       )}
-      {!wearable && (
-        <Label>
-          This item is no longer available. Choose something you own.
-        </Label>
-      )}
-      {section === "Identity" && (
-        <>
-          {advanced && options("Face", "face", faceNames)}
-          {options(
-            "Skin tone",
-            "skin",
-            skinTones.map((_, index) => `Tone ${index + 1}`),
-          )}
-        </>
-      )}
-      {section === "Hair" && (
-        <>
-          {options("Hair color", "hairColor", hairNames)}
-          {options("Hair style", "hairStyle", hairStyles)}
-        </>
-      )}
-      {section === "Clothing" && wardrobe("Clothing", "outfit", outfits)}
-      {section === "Accessories" && (
-        <>
-          {wardrobe("Accessories", "accessory", accessories)}
+      <ScrollView
+        key={section === "Outfit" ? clothing : section}
+        ref={optionsScroll}
+        testID="creator-options"
+        style={{ flex: 1, minHeight: 0 }}
+        contentContainerStyle={{ gap: 16, paddingTop: 8, paddingBottom: 24 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {setup && (
+          <Label style={styles.muted}>{creatorGuidance[section]}</Label>
+        )}
+        {section === "Body" && (
+          <>
+            <AvatarFeatureTiles
+              title="Body type"
+              focus="body"
+              choices={outlineChoices("bodyType", bodyTypeNames)}
+            />
+            <AvatarFeatureTiles
+              title="Build"
+              focus="body"
+              compact
+              choices={outlineChoices("build", buildNames)}
+            />
+          </>
+        )}
+        {section === "Face" && (
+          <>
+            <AvatarFeatureTiles
+              title="Face presets"
+              focus="portrait"
+              choices={facePresets.map((preset) => {
+                const next = applyFacePreset(look, preset);
+                return {
+                  name: preset.name,
+                  look: { ...next, pose: displayedPose },
+                  selected: encodeAvatar(next) === encodeAvatar(look),
+                  choose: () => preview(encodeAvatar(next)),
+                };
+              })}
+            />
+            <Label style={styles.muted}>
+              Presets change skin, eyes, nose, jaw and face shape.
+            </Label>
+            {options(
+              "Skin tone",
+              "skin",
+              skinTones.map((_, index) => "Tone " + (index + 1)),
+            )}
+            <AvatarFeatureTiles
+              title="Eyes"
+              focus="eyes"
+              choices={eyeShapes.map((name, eyeShape) => ({
+                name,
+                look: { ...displayLook, eyeShape },
+                selected: eyeShape === look.eyeShape,
+                choose: () => choose("eyeShape", eyeShape),
+              }))}
+            />
+            <AvatarFeatureTiles
+              title="Eye color"
+              focus="iris"
+              choices={eyeColorNames.map((name, eyeColor) => ({
+                name,
+                look: { ...displayLook, eyeColor },
+                selected: eyeColor === look.eyeColor,
+                choose: () => choose("eyeColor", eyeColor),
+              }))}
+            />
+            <AvatarFeatureTiles
+              title="Nose"
+              focus="nose"
+              choices={[
+                { name: "Preset", id: undefined },
+                ...avatarItems.filter((item) => item.slot === "nose"),
+              ].map(({ name, id }) => ({
+                name,
+                look: selectAvatarItem(displayLook, "nose", id),
+                selected: id
+                  ? wornItemIds.includes(id)
+                  : !avatarItems.some(
+                      (item) =>
+                        item.slot === "nose" && wornItemIds.includes(item.id),
+                    ),
+                choose: () =>
+                  preview(encodeAvatar(selectAvatarItem(look, "nose", id))),
+              }))}
+            />
+            <AvatarFeatureTiles
+              title="Jaw"
+              focus="jaw"
+              choices={outlineChoices("jaw", jawShapes)}
+            />
+            <Text accessibilityRole="header" style={styles.subtitle}>
+              Face shape
+            </Text>
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Face"
+              style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}
+            >
+              {faceChoices.map((index) => (
+                <Pressable
+                  key={index}
+                  accessibilityRole="radio"
+                  accessibilityLabel={
+                    (look.face === index ? "Selected: " : "") +
+                    "Face: " +
+                    faceNames[index]
+                  }
+                  accessibilityState={{
+                    checked: look.face === index,
+                  }}
+                  onPress={() => choose("face", index)}
+                  style={{
+                    minWidth: 100,
+                    flexGrow: 1,
+                    alignItems: "center",
+                    padding: 10,
+                    borderRadius: 12,
+                    borderWidth: 2,
+                    borderColor:
+                      look.face === index ? colors.ochre : colors.line,
+                    backgroundColor: colors.card,
+                  }}
+                >
+                  <View pointerEvents="none" aria-hidden>
+                    <AvatarFigure
+                      code={encodeAvatar({
+                        ...look,
+                        face: index,
+                        pose: displayedPose,
+                        hairStyle: 7,
+                        accessory: 0,
+                        extra: 0,
+                      })}
+                      portrait
+                      size={90}
+                    />
+                  </View>
+                  <Text style={styles.text}>{faceNames[index]}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
+        {section === "Hair" && (
+          <>
+            <AvatarFeatureTiles
+              title="Hair style"
+              focus="portrait"
+              choices={outlineChoices("hairStyle", hairStyles)}
+            />
+            {options("Hair color", "hairColor", hairNames)}
+          </>
+        )}
+        {section === "Outfit" && (
+          <>
+            {clothing === "Trousers" && (
+              <View style={{ gap: 8 }}>
+                <Text accessibilityRole="header" style={styles.subtitle}>
+                  Trouser color
+                </Text>
+                <View style={{ flexDirection: "row", gap: 6 }}>
+                  {[
+                    { id: undefined, name: "Original", trouserDye: undefined },
+                    ...dyes,
+                  ].map(({ id, name, trouserDye }) => {
+                    const selected = chosenDye?.id === id;
+                    return (
+                      <Pressable
+                        key={name}
+                        accessibilityRole="button"
+                        accessibilityLabel={name + " trousers"}
+                        accessibilityState={{ selected }}
+                        onPress={() => {
+                          preview(
+                            encodeAvatar(selectAvatarItem(look, "pants", id)),
+                          );
+                        }}
+                        style={{
+                          flex: 1,
+                          minHeight: 54,
+                          paddingVertical: 6,
+                          alignItems: "center",
+                          justifyContent: "center",
+                          borderRadius: 12,
+                          borderWidth: selected ? 2 : 1,
+                          borderColor: selected ? colors.ochre : colors.line,
+                          backgroundColor: selected
+                            ? colors.card
+                            : colors.paper,
+                          gap: 4,
+                        }}
+                      >
+                        <View
+                          style={{
+                            width: 38,
+                            height: 25,
+                            borderRadius: 5,
+                            backgroundColor: trouserDye
+                              ? trouserColors[trouserDye]
+                              : look.outfit === 0
+                                ? "#533e35"
+                                : "#785c4f",
+                          }}
+                        />
+                        <Text style={[styles.text, { fontSize: 13 }]}>
+                          {name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Label style={styles.muted}>
+                  Original follows the outfit. Dyes stay on when you change
+                  looks.
+                </Label>
+              </View>
+            )}
+            {clothing === "Looks" && wardrobe()}
+            {clothing === "Boots" && (
+              <View style={{ gap: 8 }}>
+                <Text accessibilityRole="header" style={styles.subtitle}>
+                  Footwear
+                </Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  {[
+                    {
+                      id: undefined,
+                      name: "Match outfit",
+                      footwear: look.outfit,
+                    },
+                    ...boots,
+                  ].map(({ id, name, footwear }) => {
+                    const selected = chosenBoots?.id === id;
+                    return (
+                      <Pressable
+                        key={name}
+                        accessibilityRole="button"
+                        accessibilityLabel={name}
+                        accessibilityState={{ selected }}
+                        onPress={() =>
+                          preview(
+                            encodeAvatar(selectAvatarItem(look, "shoes", id)),
+                          )
+                        }
+                        style={{
+                          flex: 1,
+                          alignItems: "center",
+                          padding: 6,
+                          borderRadius: 12,
+                          borderWidth: selected ? 2 : 1,
+                          borderColor: selected ? colors.ochre : colors.line,
+                          backgroundColor: selected
+                            ? colors.card
+                            : colors.paper,
+                        }}
+                      >
+                        <Svg
+                          aria-hidden
+                          width="100%"
+                          height={42}
+                          viewBox="65 700 270 90"
+                        >
+                          <AvatarSprite
+                            sprite={footwearSprite(
+                              footwear ?? look.outfit,
+                              displayLook,
+                              displayedPose,
+                            )}
+                          />
+                        </Svg>
+                        <Text
+                          style={[
+                            styles.text,
+                            { fontSize: 13, textAlign: "center" },
+                          ]}
+                        >
+                          {name}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+          </>
+        )}
+        {section === "Accessories" && (
+          <>
+            <Text accessibilityRole="header" style={styles.subtitle}>
+              Accessories
+            </Text>
+            <Label accessibilityLiveRegion="polite" style={styles.muted}>
+              {feedback || "Tap to wear, replace or remove gear."}
+            </Label>
+            {replaceGear !== null &&
+              availableCosmetic(
+                accessories[replaceGear].rewardId,
+                state.entitlements,
+              ) && (
+                <View style={{ gap: 8 }}>
+                  <Text style={styles.subtitle}>
+                    Wear {accessories[replaceGear].name} instead of…
+                  </Text>
+                  {selectedAccessories.map((id) => (
+                    <Button
+                      key={id}
+                      secondary
+                      title={"Replace " + accessories[id].name}
+                      onPress={() => wearAccessory(replaceGear, id)}
+                    />
+                  ))}
+                  <Button
+                    secondary
+                    title="Cancel swap"
+                    onPress={() => setReplaceGear(null)}
+                  />
+                </View>
+              )}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              {accessories.slice(1).map((item, offset) => {
+                const index = offset + 1;
+                if (!availableCosmetic(item.rewardId, state.entitlements))
+                  return null;
+                const checked = selectedAccessories.includes(index);
+                const replacement = !checked && !toggleAccessory(look, index);
+                return (
+                  <Pressable
+                    key={item.name}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={item.name}
+                    aria-checked={checked}
+                    accessibilityState={{ checked }}
+                    accessibilityHint={
+                      replacement
+                        ? "Choose which accessory to replace"
+                        : undefined
+                    }
+                    onPress={() => wearAccessory(index)}
+                    style={{
+                      minHeight: 52,
+                      flexBasis: "46%",
+                      flexGrow: 1,
+                      padding: 8,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                      borderRadius: 12,
+                      borderWidth: 2,
+                      borderColor: checked ? colors.ochre : colors.line,
+                      backgroundColor: checked ? colors.card : colors.paper,
+                    }}
+                  >
+                    <LegacyAccessoryThumbnail
+                      look={displayLook}
+                      index={index}
+                    />
+                    <Text style={[styles.text, { flex: 1 }]}>
+                      {checked ? "✓ " : ""}
+                      {item.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {catalogAccessories.map((item) => {
+                const checked = wornItemIds.includes(item.id);
+                const unlocked = availableCosmetic(
+                  item.rewardId,
+                  state.entitlements,
+                );
+                const reward = state.entitlements.find(
+                  (entry) => entry.id === item.rewardId,
+                );
+                const requirement =
+                  item.rewardId === "PQ-RANK-E"
+                    ? "Earn Rank E"
+                    : reward
+                      ? `Earn ${reward.name}`
+                      : "Earn the matching reward";
+                return (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={item.name}
+                    accessibilityHint={unlocked ? undefined : requirement}
+                    aria-checked={checked}
+                    accessibilityState={{
+                      checked,
+                      disabled: !unlocked && !checked,
+                    }}
+                    disabled={!unlocked && !checked}
+                    onPress={() => {
+                      preview(
+                        encodeAvatar(
+                          selectAvatarItem(
+                            look,
+                            item.slot,
+                            checked ? undefined : item.id,
+                          ),
+                        ),
+                      );
+                      setZoomOverride(item.slot === "earrings");
+                    }}
+                    style={{
+                      minHeight: 52,
+                      flexBasis: "46%",
+                      flexGrow: 1,
+                      padding: 8,
+                      flexDirection: "row",
+                      gap: 6,
+                      alignItems: "center",
+                      borderRadius: 12,
+                      borderWidth: 2,
+                      borderColor: checked ? colors.ochre : colors.line,
+                      backgroundColor: checked ? colors.card : colors.paper,
+                    }}
+                  >
+                    <AvatarItemThumbnail item={item} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.text}>
+                        {checked ? "✓ " : ""}
+                        {item.name}
+                      </Text>
+                      {!unlocked && (
+                        <Text style={styles.muted}>{requirement}</Text>
+                      )}
+                    </View>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {(selectedAccessories.length > 0 ||
+              wornCatalogAccessories.length > 0) && (
+              <Button
+                title="Remove accessories"
+                secondary
+                onPress={() =>
+                  preview(
+                    encodeAvatar({
+                      ...look,
+                      accessory: 0,
+                      extra: 0,
+                      itemIds: look.itemIds?.filter(
+                        (id) =>
+                          !catalogAccessories.some((item) => item.id === id),
+                      ),
+                    }),
+                  )
+                }
+              />
+            )}
+            {selectedAccessories.includes(5) &&
+              options("Scarf color", "scarfColor", scarfNames)}
+          </>
+        )}
+        {section === "Scene" && (
+          <>
+            <AvatarFeatureTiles
+              title="Pose"
+              focus="body"
+              choices={poses.flatMap((item, pose) => {
+                if (availableCosmetic(item.rewardId, state.entitlements))
+                  return [
+                    {
+                      name: item.name,
+                      label: item.name,
+                      look: { ...displayLook, pose },
+                      selected: displayedPose === pose,
+                      choose: () => choose("pose", pose),
+                    },
+                  ];
+                if (pose !== relaxedPose || !canPreviewRelaxed) return [];
+                return [
+                  {
+                    name: "Relaxed preview",
+                    label: previewRelaxed
+                      ? "Return to equipped pose"
+                      : "Preview Relaxed stance",
+                    look: { ...displayLook, pose },
+                    selected: previewRelaxed,
+                    choose: () => setPreviewRelaxed(!previewRelaxed),
+                  },
+                ];
+              })}
+            />
+            {canPreviewRelaxed && (
+              <Label style={styles.muted}>
+                {previewRelaxed
+                  ? "Previewing Relaxed stance. Your equipped pose stays saved."
+                  : "Try the locked pose in this preview."}
+              </Label>
+            )}
+            {backdropOptions}
+          </>
+        )}
+        {!wearable && (
           <Label>
-            Layer free glasses or a scarf with your chosen gear. Duplicate items
-            appear once.
+            This item is no longer available. Choose something you own.
           </Label>
-          {options("Extra accessory", "extra", extraAccessories)}
-          {(look.accessory === 5 || look.extra === 2) &&
-            options("Scarf color", "scarfColor", scarfNames)}
-        </>
-      )}
-      {advanced && (
-        <Label>
-          Undo can remove an unlock. If that happens, your look returns to the
-          starter item. Frames and their matching clothing also depend on your
-          current rank.
+        )}
+        {offline && (
+          <Label>Reconnect when you’re ready to save your traveler.</Label>
+        )}
+      </ScrollView>
+      {setup ? (
+        <View style={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
+          {nextSection && (
+            <View style={{ flex: 1 }}>
+              <Button
+                title={`Next: ${nextSection}`}
+                secondary
+                onPress={() => chooseSection(nextSection)}
+              />
+            </View>
+          )}
+          <View style={{ flex: 1 }}>
+            <Button
+              title={waitingForSave ? "Saving traveler…" : "Use this traveler"}
+              loading={waitingForSave}
+              disabled={
+                !wearable ||
+                offline ||
+                busy ||
+                pending ||
+                queuedCount > 0 ||
+                waitingForSave
+              }
+              onPress={() => {
+                if (choice === saved) setup.onConfirm();
+                else {
+                  setAdvanceCode(choice);
+                  saveAvatar(choice, true);
+                }
+              }}
+            />
+          </View>
+        </View>
+      ) : (
+        <Label style={styles.muted}>
+          {offline ? "Offline editing" : "Changes save automatically."}
         </Label>
-      )}
-      <Button
-        title={advanced ? "Fewer options" : "More editing options"}
-        secondary
-        onPress={() => setAdvanced(!advanced)}
-      />
-      {onContinue && (
-        <Button
-          title="Continue"
-          disabled={!wearable || offline || pending || queuedCount > 0}
-          onPress={() => {
-            if (!dirty && !needsInitialSave && !busy && !error) onContinue();
-            else setAdvanceCode(choice);
-          }}
-        />
-      )}
-      {!onContinue && (
-        <Label style={styles.muted}>Changes save automatically.</Label>
-      )}
-      {offline && (
-        <Label>You can preview offline. Reconnect to save your avatar.</Label>
-      )}
-      {advanced && dirty && (
-        <Button
-          title="Reset avatar preview"
-          secondary
-          disabled={queuedCount > 0}
-          onPress={() => {
-            changeAvatar(saved);
-            setHistory([]);
-            setFuture([]);
-            setComparing(false);
-          }}
-        />
       )}
     </View>
   );
 }
 export function AvatarEditor({
-  onContinue,
+  setup,
   equipmentOnly = false,
-}: Readonly<{ onContinue?: () => void; equipmentOnly?: boolean }> = {}) {
+}: Readonly<{ setup?: TravelerSetup; equipmentOnly?: boolean }> = {}) {
   const { state } = useAccountSnapshot();
+  const { appearanceOwnerId } = useSessionStatus();
   return state ? (
     <Wardrobe
+      key={appearanceOwnerId}
       state={state}
-      onContinue={onContinue}
+      setup={setup}
       equipmentOnly={equipmentOnly}
     />
   ) : null;

@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useAvatarDraft } from "./use-avatar-draft";
+import { useCallback, useRef, useState } from "react";
 
 import { Redirect, useRouter } from "expo-router";
 
@@ -90,12 +91,21 @@ export function Onboarding({
 
     command,
 
+    appearanceOwnerId,
+
     signOut,
   } = useSession();
 
   const router = useRouter();
 
   const [currentStep, setCurrentStep] = useState(0);
+
+  const traveler = useAvatarDraft(appearanceOwnerId, "setup");
+  const { change: changeTraveler } = traveler;
+  const confirmTraveler = useCallback(() => {
+    changeTraveler(null);
+    setCurrentStep(2);
+  }, [changeTraveler]);
 
   const [interests, setInterests] = useState<string[] | null>(null);
 
@@ -162,6 +172,42 @@ export function Onboarding({
 
       submitting.current = false;
     }
+  }
+
+  if (step === 1) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.paper }}>
+        <View style={{
+          flex: 1, minHeight: 0, width: "100%", maxWidth: 780,
+          alignSelf: "center", paddingHorizontal: 16, gap: 8,
+          paddingTop: insets.top + 8, paddingBottom: Math.max(12, insets.bottom),
+        }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <Button title="Back" secondary disabled={busy || pending}
+              onPress={() => setCurrentStep(0)} />
+            <Text accessibilityRole="header" style={styles.muted}>
+              Step 2 of 5 · {steps[1]}
+            </Text>
+          </View>
+          <SessionRecovery />
+          {traveler.error && (
+            <>
+              <Label>{traveler.error}</Label>
+              <Button title="Retry traveler draft" onPress={traveler.retry} />
+            </>
+          )}
+          {!state || !catalog || !traveler.status ? (
+            <Label>Opening your traveler…</Label>
+          ) : traveler.status !== "read-error" && (
+            <AvatarEditor setup={{
+              draft: traveler.code,
+              onChange: changeTraveler,
+              onConfirm: confirmTraveler,
+            }} />
+          )}
+        </View>
+      </View>
+    );
   }
 
   return (
@@ -237,10 +283,6 @@ export function Onboarding({
           <>
             {step === 0 && (
               <CharacterEditor onContinue={() => setCurrentStep(1)} />
-            )}
-
-            {step === 1 && (
-              <AvatarEditor onContinue={() => setCurrentStep(2)} />
             )}
 
             {step === 2 && (

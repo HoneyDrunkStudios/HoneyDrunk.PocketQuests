@@ -5,12 +5,26 @@ import {
   decodeAvatar,
   encodeAvatar,
   outfits,
+  facesForBody,
+  poses,
+  backdrops,
   randomAvatar,
   type AvatarLook,
 } from "./avatar-look";
 
 export const avatarSectionSlots = {
-  Identity: ["bodyType", "face", "build", "skin"],
+  Identity: [
+    "bodyType",
+    "face",
+    "eyeShape",
+    "eyeColor",
+    "jaw",
+    "build",
+    "skin",
+  ],
+  Body: ["bodyType", "build"],
+  Face: ["skin", "face", "eyeShape", "eyeColor", "jaw"],
+  Scene: ["pose", "backdrop"],
   Hair: ["hairColor", "hairStyle"],
   Clothing: ["outfit"],
   Accessories: ["accessory", "extra", "scarfColor"],
@@ -28,11 +42,34 @@ export function randomizeAvatarSection(
   const current = decodeAvatar(code);
   const candidate = decodeAvatar(randomAvatar(rewards, random));
   // Both extras are starter items. Randomization never grants reward gear.
-  candidate.extra = Math.min(2, Math.max(0, Math.floor(random() * 3)));
+  const pick = (values: readonly number[]) =>
+    values[
+      Math.min(
+        values.length - 1,
+        Math.max(0, Math.floor(random() * values.length)),
+      )
+    ];
+  candidate.extra = pick(
+    [0, 1, 2].filter((value) => !value || value + 3 !== candidate.accessory),
+  );
   candidate.scarfColor = Math.min(7, Math.max(0, Math.floor(random() * 8)));
+  // Full rerolls intentionally preserve the player’s chosen scene.
+  if (section === "Scene") {
+    const unlocked = (items: typeof poses) =>
+      items.flatMap((item, index) =>
+        availableCosmetic(item.rewardId, rewards) ? [index] : [],
+      );
+    candidate.pose = pick(unlocked(poses));
+    candidate.backdrop = pick(unlocked(backdrops));
+  }
   const slots =
     section === "All"
-      ? Object.values(avatarSectionSlots).flat()
+      ? [
+          ...avatarSectionSlots.Identity,
+          ...avatarSectionSlots.Hair,
+          ...avatarSectionSlots.Clothing,
+          ...avatarSectionSlots.Accessories,
+        ]
       : avatarSectionSlots[section];
   for (const slot of slots) {
     let owned = true;
@@ -44,6 +81,20 @@ export function randomizeAvatarSection(
         rewards,
       );
     if (!kept[slot] || !owned) current[slot] = candidate[slot];
+  }
+  if (
+    (section === "Face" || section === "Identity" || section === "All") &&
+    !kept.face &&
+    current.bodyType !== candidate.bodyType
+  )
+    current.face = pick(facesForBody(current.bodyType));
+  if (
+    (section === "All" || section === "Accessories") &&
+    current.extra &&
+    current.accessory === current.extra + 3
+  ) {
+    if (!kept.extra) current.extra = 0;
+    else if (!kept.accessory) current.accessory = 0;
   }
   return encodeAvatar(current);
 }
