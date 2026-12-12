@@ -2042,3 +2042,30 @@ test("face and gear restoration respect separate catalog slots, pose and room", 
   assert.deepEqual(gear.itemIds, ["amber-hoops", "field-boots", "nose-slim"]);
   assert.equal(gear.face, now.face);
 });
+
+test("detail shuffle changes only the focused piece and skips visually identical boots", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:0:0:0:0"), itemIds: ["nose-slim"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Outfit");
+    await view.click("Boots");
+    assert.equal(view.button("Shuffle outfit"), undefined);
+    await view.click("Shuffle boots");
+    await view.flush();
+    const boots = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(boots, { ...base, itemIds: ["field-boots", "nose-slim"] });
+    await view.click("Trousers");
+    await view.click("Shuffle dye");
+    await view.flush();
+    const dyed = decodeAvatar(sent.at(-1).avatarCode);
+    const dye = dyed.itemIds.find((id) => id.endsWith("-dye"));
+    assert.ok(dye);
+    assert.deepEqual(dyed, { ...boots, itemIds: [...boots.itemIds, dye].sort() });
+    await view.click("Undo");
+    assert.equal(view.button("Restore starting trousers"), undefined);
+  } finally {
+    await view.close();
+  }
+});

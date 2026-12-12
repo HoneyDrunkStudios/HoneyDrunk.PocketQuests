@@ -100,3 +100,31 @@ export function toggleAccessory(
   next.sort((a, b) => a - b);
   return { ...look, accessory: next[0] ?? 0, extra: next[1] ? next[1] - 3 : 0 };
 }
+
+/** Shuffle only the active piece, skipping the current art even when it is inherited. */
+export function shuffleClothingPiece(
+  look: AvatarLook,
+  detail: "Boots" | "Trousers",
+  available: readonly { id: string; footwear?: number }[],
+  random = Math.random,
+): AvatarLook {
+  const boots = detail === "Boots";
+  const current = available.find((item) => look.itemIds?.includes(item.id));
+  const worn = current?.footwear ?? look.outfit;
+  const alternatives = available.filter((item) =>
+    boots ? item.footwear !== worn : item.id !== current?.id,
+  );
+  const options: (string | undefined)[] = alternatives.map((item) => item.id);
+  // Include reverting to the outfit when it gives a distinct appearance.
+  if (
+    current &&
+    (!boots ||
+      (worn !== look.outfit &&
+        !alternatives.some((item) => item.footwear === look.outfit)))
+  ) {
+    options.push(undefined);
+  }
+  if (!options.length) return look;
+  const id = options[Math.floor(random() * options.length)];
+  return selectAvatarItem(look, boots ? "shoes" : "pants", id);
+}

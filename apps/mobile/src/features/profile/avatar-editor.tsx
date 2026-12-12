@@ -65,6 +65,7 @@ import {
   toggleAccessory,
   wornAccessories,
   selectAvatarItem,
+  shuffleClothingPiece,
 } from "./avatar-creator-choices";
 
 const creatorTabs = [
@@ -229,6 +230,11 @@ function Wardrobe({
     setAdvanceCode(null);
   };
   const shuffle = (all: boolean) => {
+    if (!all && detail) {
+      const next = shuffleClothingPiece(look, detail, detail === "Boots" ? boots : dyes);
+      preview(encodeAvatar(next));
+      return;
+    }
     const group = section === "Outfit" ? "Clothing" : section;
     const next = decodeAvatar(
       randomizeAvatarSection(
@@ -429,6 +435,7 @@ function Wardrobe({
       availableCosmetic(item.rewardId, state.entitlements),
   );
   const chosenBoots = boots.find((item) => wornItemIds.includes(item.id));
+  const shuffleTarget = detail === "Trousers" ? "dye" : (detail ?? section).toLowerCase();
   const canChooseBackdrop =
     backdrops.filter((item) =>
       availableCosmetic(item.rewardId, state.entitlements),
@@ -637,7 +644,7 @@ function Wardrobe({
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={"Shuffle " + section.toLowerCase()}
+          accessibilityLabel={"Shuffle " + shuffleTarget}
           onPress={() => shuffle(false)}
           style={{
             flex: 1,
@@ -662,7 +669,7 @@ function Wardrobe({
           >
             {section === "Accessories"
               ? "Shuffle gear"
-              : "Shuffle " + section.toLowerCase()}
+              : "Shuffle " + shuffleTarget}
           </Text>
         </Pressable>
         {!equipmentOnly && (
