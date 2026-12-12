@@ -366,6 +366,15 @@ for (const pose of indexes(poses)) {
             const angle = change(chinY - 12);
             const tip = change(chinY - 3);
             const cheek = change(chinY - 27);
+            if (jaw === 2) {
+              const upper = change(chinY - 20);
+              check(
+                "square jaw leaves the sides below the ears intact",
+                look,
+                Math.abs(upper) <= 1 && angle <= 3,
+                { upper, angle },
+              );
+            }
             check(
               "jaw edit stays at the angle",
               look,
@@ -693,6 +702,33 @@ for (const pose of indexes(poses)) {
                 exposed <= 2,
                 { exposedBackdropPixels: exposed },
               );
+              // A smooth throat can still shave the outside off a lapel.
+              // Follow each opaque garment edge in the painted source,
+              // independently of the generated neckline samples.
+              for (const side of [-1, 1]) {
+                const inset = [];
+                for (let y = chinY + 8; y <= chinY + 12; y++) {
+                  const span = row(
+                    body,
+                    y,
+                    Math.ceil(body.bounds[0]),
+                    Math.floor(body.bounds[2]),
+                  );
+                  const fabric = side < 0 ? span.slice(0, 6) : span.slice(-6);
+                  if (
+                    fabric.length === 6 &&
+                    fabric.every((x) => (neckSkin.pixel(x, y) & 255) < 48)
+                  )
+                    inset.push(fabric.filter((x) => !onBody(x, y)).length);
+                }
+                if (inset.length >= 3)
+                  check(
+                    "collar returns to the painted shoulder",
+                    fitted,
+                    inset.at(-1) <= 1,
+                    { side, inset },
+                  );
+              }
               let edges, sourceEdges;
               let largestStep = 0,
                 largestUnexpectedStep = 0;

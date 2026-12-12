@@ -5,7 +5,7 @@ const { createPixelReader, opaque } = require("./avatar-pixels.cjs");
 
 const app = loadAvatarModules((filename) => filename);
 const { avatarRig, kitBody } = app("./src/features/profile/avatar-kit.ts");
-const { faceSprite } = app("./src/features/profile/avatar-materials.ts");
+const { faceSprite, bodySkinSprite } = app("./src/features/profile/avatar-materials.ts");
 const {
   bodyTypeNames,
   buildNames,
@@ -52,6 +52,7 @@ const necks = poses.map((_, pose) =>
     buildNames.flatMap((_, build) =>
       outfits.map((outfit, index) => {
         const layer = sampler(kitBody(index, build, pose, bodyType));
+        const skin = sampler(bodySkinSprite(0, index, build, pose, bodyType));
         return neckRows.map((y) => {
           const span = [];
           for (let x = Math.ceil(layer.bounds[0]); x <= layer.bounds[2]; x++) {
@@ -61,7 +62,15 @@ const necks = poses.map((_, pose) =>
             throw new Error(
               `Missing painted neck: ${outfit.name} / ${bodyType} / ${build} / ${pose} at y=${y}`,
             );
-          return [y, span[0] - 2, span.at(-1) + 2];
+          // Detect fabric on each side separately. A turned lapel often
+          // reaches the chin well before the opposite side. Ignore a thin
+          // fringe of antialiasing at the edge of the skin overlay.
+          const fabric = (edge) =>
+            edge.every((x) => (skin.pixel(x, y) & 255) < 48);
+          const sides =
+            (fabric(span.slice(0, 3)) ? 1 : 0) |
+            (fabric(span.slice(-3)) ? 2 : 0);
+          return [y, span[0] - 2, span.at(-1) + 2, sides];
         });
       }),
     ),

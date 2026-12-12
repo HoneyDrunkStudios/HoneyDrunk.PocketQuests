@@ -262,10 +262,17 @@ def ease(value):
 
 
 # Tapered and square share one range across both pose pipelines.
-JAW_WIDTH_CHANGE = (-0.11, 0.065)
+JAW_WIDTH_CHANGE = (-0.11, 0.045)
 
 
-def jaw_image(image, placement, choice, head_seat):
+def square_jaw_fade(above_chin):
+    # The painted ramus is nearly vertical below the ear. Widening that
+    # stretch produces a ledge. Shift the corner down into the taper and
+    # return to the original silhouette before reaching the chin pad.
+    return ease((23 - above_chin) / 13) * ease((above_chin - 3) / 8)
+
+
+def jaw_image(image, placement, choice, head_seat, chin_y):
     # Move the sides of the lower face. Keep the upper face and the center
     # of the mouth fixed, and retain the original vertical neck attachment.
     alpha = np.asarray(image.getchannel("A"))
@@ -274,7 +281,8 @@ def jaw_image(image, placement, choice, head_seat):
     # Shape the mandibular angle, then return to the painted chin. Scaling
     # the tip with the cheek makes square jaws balloon and tapered jaws pinch.
     depth = ys - head_seat
-    angle = ease((depth - 157) / 14) * ease((184 - depth) / 12)
+    angle = (square_jaw_fade(chin_y - depth) if choice == 2 else
+             ease((depth - 157) / 14) * ease((184 - depth) / 12))
     amount = JAW_WIDTH_CHANGE[choice - 1] * angle
     center = np.full((image.height, 1), image.width / 2)
     for row in np.flatnonzero(amount[:, 0]):
@@ -334,7 +342,7 @@ def compile_features(inputs):
             feature_frames[key].append([])
             for choice in (1, 2):
                 if key == "jaws":
-                    parts = [(jaw_image(image, frame["placement"], choice, inputs["headSeat"]), frame["placement"])
+                    parts = [(jaw_image(image, frame["placement"], choice, inputs["headSeat"], inputs["chinY"]), frame["placement"])
                              for image, frame in faces]
                 else:
                     parts = [eye_image(image, frame, choice) for image, frame in faces]

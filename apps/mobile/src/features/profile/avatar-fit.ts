@@ -223,26 +223,41 @@ export function jawBodyMask(look: AvatarLook, pose: number) {
     look.bodyType === 1
       ? Math.min(18, width * 0.38)
       : Math.min(21, width * 0.425);
-  const left = center - radius,
-    right = center + radius;
+  // In three-quarter view the front of the throat recedes under the
+  // mandible while the back rises behind the ear. Leave the painted
+  // center at the collar intact so the scarf and neckline still agree.
+  const turned = pose !== frontPose;
+  const left = center - radius + (turned ? 3 : 0),
+    right = center + radius + (turned ? 0.5 : 0);
   const fittedJaw = jaw.map(([y, l, r]) => {
-    const depth = Math.max(0, 1 - (joinY - y) / 9);
+    const depth = Math.max(0, 1 - (joinY - y) / 11);
     const t = depth * depth * (3 - 2 * depth);
     return [y, l + (left - l) * t, r + (right - r) * t];
   });
+  // Stop narrowing once the source edge belongs to the garment. Require
+  // consecutive samples so one stray pixel cannot open a side of the mask.
+  const collar = (side: number) =>
+    neck.find(
+      (row, i) => (row[3] & side) && ((neck[i + 1]?.[3] ?? 0) & side),
+    )?.[0] ?? endY;
+  const leftCollar = collar(1);
+  const rightCollar = collar(2);
+  const flare = (y: number, seam: number) => {
+    const run = Math.min(endY - joinY, Math.max(11, seam + 4 - joinY));
+    const t = Math.min(1, (y - joinY) / run);
+    return t * t * (2.5 - 1.5 * t);
+  };
   let previous = [joinY, left, right];
   const rows = [
     ...fittedJaw,
     ...neck.map(([y, l, r]) => {
-      const t = (y - joinY) / (endY - joinY);
-      const ease = t * (0.35 + 0.65 * t);
       // Limit the slope through the exposed throat. Let the last two samples
       // meet the untouched painted collar where the shoulders start.
       const limit = y < endY - 3 ? (y - previous[0]) * 4.5 : Infinity;
       const fit = (next: number, old: number) =>
         Math.min(old + limit, Math.max(old - limit, next));
-      const leftEdge = fit(left + (l - left) * ease, previous[1]);
-      const rightEdge = fit(right + (r - right) * ease, previous[2]);
+      const leftEdge = fit(left + (l - left) * flare(y, leftCollar), previous[1]);
+      const rightEdge = fit(right + (r - right) * flare(y, rightCollar), previous[2]);
       previous = [y, leftEdge, rightEdge];
       return [y, leftEdge.toFixed(2), rightEdge.toFixed(2)];
     }),

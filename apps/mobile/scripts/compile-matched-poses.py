@@ -125,7 +125,8 @@ def compile_template(path, skins, irises):
     ])
     underlay = paint_eyeballs(registered, face_frame, 0, 0, None)
     chin_x, chin_y = anchors["chin"]
-    jaw_fade = mat.ease((wy - chin_y + 30) / 14) * mat.ease((chin_y + 2 - wy) / 10)
+    taper = mat.ease((wy - chin_y + 30) / 14) * mat.ease((chin_y + 2 - wy) / 10)
+    square = mat.square_jaw_fade(chin_y - wy)
     distance = wx - chin_x
     jaw_x = (chin_x - x) * DENSITY - 0.5
     heads, arms, lids = [], [], []
@@ -135,7 +136,7 @@ def compile_template(path, skins, irises):
         head = masked(skin, ownership == head_id)
         arms.append(cropped(masked(skin, ownership > head_id)))
         heads.append(cropped(head))
-        for change in mat.JAW_WIDTH_CHANGE:
+        for change, jaw_fade in zip(mat.JAW_WIDTH_CHANGE, (taper, square)):
             width = 1 + change * jaw_fade * mat.ease((abs(distance) - 3) / 11)
             source_x = np.where(width == 1, xx, jaw_x + (xx - jaw_x) / width)
             heads.append(cropped(mat.sample_warp(head, xx, yy, source_x, yy)))
