@@ -261,13 +261,21 @@ def ease(value):
     return value * value * (3 - 2 * value)
 
 
+# Tapered and square share one range across both pose pipelines.
+JAW_WIDTH_CHANGE = (-0.11, 0.065)
+
+
 def jaw_image(image, placement, choice, head_seat):
     # Move the sides of the lower face. Keep the upper face and the center
     # of the mouth fixed, and retain the original vertical neck attachment.
     alpha = np.asarray(image.getchannel("A"))
     xx, yy = np.meshgrid(np.arange(image.width), np.arange(image.height))
     ys = placement[1] + (yy[:, :1] + 0.5) * placement[3] / image.height
-    amount = (-0.34 if choice == 1 else 0.32) * ease((ys - 163 - head_seat) / 20)
+    # Shape the mandibular angle, then return to the painted chin. Scaling
+    # the tip with the cheek makes square jaws balloon and tapered jaws pinch.
+    depth = ys - head_seat
+    angle = ease((depth - 157) / 14) * ease((184 - depth) / 12)
+    amount = JAW_WIDTH_CHANGE[choice - 1] * angle
     center = np.full((image.height, 1), image.width / 2)
     for row in np.flatnonzero(amount[:, 0]):
         visible = np.flatnonzero(alpha[row] > 180)

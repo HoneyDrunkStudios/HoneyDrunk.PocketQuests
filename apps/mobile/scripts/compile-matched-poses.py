@@ -135,7 +135,7 @@ def compile_template(path, skins, irises):
         head = masked(skin, ownership == head_id)
         arms.append(cropped(masked(skin, ownership > head_id)))
         heads.append(cropped(head))
-        for change in (-0.14, 0.22):
+        for change in mat.JAW_WIDTH_CHANGE:
             width = 1 + change * jaw_fade * mat.ease((abs(distance) - 3) / 11)
             source_x = np.where(width == 1, xx, jaw_x + (xx - jaw_x) / width)
             heads.append(cropped(mat.sample_warp(head, xx, yy, source_x, yy)))

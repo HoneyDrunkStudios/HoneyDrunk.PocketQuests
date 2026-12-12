@@ -22,6 +22,7 @@ const {
   creatorAvatarFrame,
   fittedGear,
   headRegistration,
+  innerCurls,
   fittedNeck,
   fittedScarf,
   fittedScarfLining,
@@ -245,6 +246,35 @@ for (const pose of indexes(poses)) {
       const masks = hairLayerMasks(sprite, pose, hairStyle);
       const front = sampler(sprite, masks.front);
       const rear = masks.rear && sampler(sprite, masks.rear);
+      if (hairStyle === 1 && pose !== frontPose) {
+        const curls = sampler(innerCurls(sprite), masks.rear);
+        frameCheck("inner curls in creator frame", look, curls, headFrame);
+        if (hairColor === 0) {
+          // A thin crescent of sky used to show between the curls and a
+          // tapered jaw, especially at the far cheek in three-quarter view.
+          for (const bodyType of indexes(bodyTypeNames))
+            for (const face of facesForBody(bodyType)) {
+              const tapered = sampler(faceSprite(face, pose, 0, 1));
+              let daylight = 0;
+              for (let y = chinY - 18; y <= chinY - 10; y++) {
+                const jaw = row(tapered, y);
+                for (const edge of [jaw[0] - 1, jaw.at(-1) + 1]) {
+                  if (
+                    !opaque(curls.pixel(edge, y)) &&
+                    !opaque(rear.pixel(edge, y))
+                  )
+                    daylight++;
+                }
+              }
+              check(
+                "curls meet the tapered jaw",
+                { ...look, face, bodyType, jaw: 1 },
+                daylight <= 1,
+                { daylight },
+              );
+            }
+        }
+      }
       const raw = masks.rear ? sampler(sprite) : front;
       frameCheck("hair in creator frame", look, raw, headFrame);
       let seam = 0,
@@ -328,6 +358,24 @@ for (const pose of indexes(poses)) {
           const look = { ...base, pose, bodyType, face, jaw, skin };
           const head = sampler(faceSprite(face, pose, skin, jaw));
           frameCheck("face in creator frame", look, head, headFrame);
+          if (jaw !== 0) {
+            // Compare with this same painted face. The angle should move
+            // without stretching the chin tip or the upper cheek.
+            const original = sampler(faceSprite(face, pose, skin));
+            const change = (y) => row(head, y).length - row(original, y).length;
+            const angle = change(chinY - 12);
+            const tip = change(chinY - 3);
+            const cheek = change(chinY - 27);
+            check(
+              "jaw edit stays at the angle",
+              look,
+              cheek === 0 &&
+                Math.abs(tip) <= 1 &&
+                Math.abs(angle) <= 7 &&
+                (jaw === 1 ? angle < 0 : angle > 0),
+              { cheek, angle, tip },
+            );
+          }
           const height = head.bounds[3] - head.bounds[1];
           check("adult head proportions", look, height >= 76 && height <= 104, {
             headHeight: round(height),

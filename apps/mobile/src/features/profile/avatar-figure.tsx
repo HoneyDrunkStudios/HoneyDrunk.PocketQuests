@@ -12,7 +12,12 @@ import Svg, {
   RadialGradient,
   Stop,
 } from "react-native-svg";
-import { decodeAvatar, scarfColors, type AvatarLook } from "./avatar-look";
+import {
+  decodeAvatar,
+  frontPose,
+  scarfColors,
+  type AvatarLook,
+} from "./avatar-look";
 import { avatarRig, kitBody } from "./avatar-kit";
 import {
   bodySkinSprite,
@@ -28,6 +33,7 @@ import {
   creatorAvatarFrame,
   fittedGear,
   headRegistration,
+  innerCurls,
   throatShadow,
   fittedScarf,
   fittedScarfLining,
@@ -282,6 +288,17 @@ export function AvatarFigure({
               filter={look.scarfColor > 0 ? `url(#${scarfId})` : undefined}
             />
           )}
+          {!template &&
+            poseIndex !== frontPose &&
+            look.hairStyle === 1 &&
+            hair?.rear && (
+              <G transform={headTransform}>
+                <AvatarSprite
+                  sprite={innerCurls(hair.rear.sprite)}
+                  mask={hair.rear.mask}
+                />
+              </G>
+            )}
           {template && rearHair}
           <G
             id={`${id}-body`}

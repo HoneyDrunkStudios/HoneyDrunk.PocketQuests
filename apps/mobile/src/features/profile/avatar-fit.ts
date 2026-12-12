@@ -57,6 +57,22 @@ export function hairLayerMasks(sprite: KitSprite, pose: number, style: number) {
   };
 }
 
+/** Tuck a second row of curls behind the neck. It stays behind skin and
+ * clothing and uses the same ear seam, pigment and center as the outer lock. */
+export function innerCurls(sprite: KitSprite): KitSprite {
+  const [x, y, width, height] = sprite.placement;
+  const scale = 0.73;
+  return {
+    ...sprite,
+    placement: [
+      avatarRig.cranialCenterX + (x - avatarRig.cranialCenterX) * scale,
+      y,
+      width * scale,
+      height,
+    ],
+  };
+}
+
 export function fittedHair(style: number, pose: number) {
   const source = kitHair(style, pose);
   if (!source) return null;
@@ -153,8 +169,8 @@ export function fittedHeadX(look: AvatarLook, pose: number) {
 /** The older body sheets include the bottom edge of a painted chin. Seat
  * the interchangeable jaw over it. High collars need a little more clearance. */
 export function fittedHeadY(look: AvatarLook, pose: number) {
-  if (look.outfit === 3 || hasRelaxedTunicCollar(look, pose)) return 4;
-  return pose === frontPose ? 6 : 5;
+  if (look.outfit === 3) return 2;
+  return pose === frontPose ? 3 : 2;
 }
 
 // Scale about the jaw, not the canvas origin. Hair, glasses, features
@@ -177,9 +193,9 @@ export function headRegistration(look: AvatarLook, pose: number) {
 export function throatShadow(look: AvatarLook, pose: number) {
   const { center, width } = fittedNeck(look, pose);
   const turned = pose !== frontPose;
-  const cx = center - (turned ? 2 : 0);
+  const cx = center - (turned ? 4 : 0);
   const cy = avatarRig.chinY + avatarRig.headSeat + fittedHeadY(look, pose) - 5;
-  return { cx, cy, rx: Math.min(22, width * 0.43), ry: 17 };
+  return { cx, cy, rx: Math.min(25, width * 0.52), ry: 19 };
 }
 
 /** Keep the throat behind the jaw, then open it into the painted collar. */
@@ -201,11 +217,17 @@ export function jawBodyMask(look: AvatarLook, pose: number) {
   const [endY] = neck[neck.length - 1];
   // The neck attaches behind the ears. Following the point of the chin
   // all the way down creates an hourglass notch on both sides.
-  const radius = Math.min(23, width * (look.bodyType === 1 ? 0.4 : 0.44));
+  // Keep the throat narrower than the jaw even on wide collars. The
+  // outline starts to flare as it approaches the shoulder line.
+  const radius =
+    look.bodyType === 1
+      ? Math.min(18, width * 0.38)
+      : Math.min(21, width * 0.425);
   const left = center - radius,
     right = center + radius;
   const fittedJaw = jaw.map(([y, l, r]) => {
-    const t = Math.max(0, 1 - (joinY - y) / 5);
+    const depth = Math.max(0, 1 - (joinY - y) / 9);
+    const t = depth * depth * (3 - 2 * depth);
     return [y, l + (left - l) * t, r + (right - r) * t];
   });
   let previous = [joinY, left, right];
@@ -213,7 +235,7 @@ export function jawBodyMask(look: AvatarLook, pose: number) {
     ...fittedJaw,
     ...neck.map(([y, l, r]) => {
       const t = (y - joinY) / (endY - joinY);
-      const ease = t * (2 - t);
+      const ease = t * (0.35 + 0.65 * t);
       // Limit the slope through the exposed throat. Let the last two samples
       // meet the untouched painted collar where the shoulders start.
       const limit = y < endY - 3 ? (y - previous[0]) * 4.5 : Infinity;
