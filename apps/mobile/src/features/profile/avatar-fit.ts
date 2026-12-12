@@ -195,7 +195,9 @@ export function throatShadow(look: AvatarLook, pose: number) {
   const turned = pose !== frontPose;
   const cx = center - (turned ? 4 : 0);
   const cy = avatarRig.chinY + avatarRig.headSeat + fittedHeadY(look, pose) - 5;
-  return { cx, cy, rx: Math.min(25, width * 0.52), ry: 19 };
+  // The frontal painting already carries a long shadow. Keep the extra
+  // contact shadow close to the jaw instead of darkening the whole throat.
+  return { cx, cy, rx: Math.min(25, width * 0.52), ry: turned ? 16 : 13 };
 }
 
 /** Keep the throat behind the jaw, then open it into the painted collar. */
@@ -227,10 +229,22 @@ export function jawBodyMask(look: AvatarLook, pose: number) {
   // mandible while the back rises behind the ear. Leave the painted
   // center at the collar intact so the scarf and neckline still agree.
   const turned = pose !== frontPose;
-  const left = center - radius + (turned ? 3 : 0),
-    right = center + radius + (turned ? 0.5 : 0);
+  // Register the top of the neck to the painted jaw above its tip.
+  // A narrow collar alone can pull both sides in under a broad jaw.
+  // On a turn, keep the nape under the rear ear as the chin leads.
+  const [, jawLeft, jawRight] = jaw[2];
+  // A straight-on tapered jaw needs the clearance of its own collar,
+  // especially above a high lapel. Keep its original shorter blend.
+  const followJaw = turned || look.jaw === 2;
+  const left = followJaw
+    ? Math.min(center - radius + (turned ? 3 : 0), jawLeft + 3)
+    : center - radius;
+  const right = followJaw
+    ? Math.max(center + radius, jawRight - (turned ? 1 : 3))
+    : center + radius;
+  const blendHeight = followJaw ? 14 : 11;
   const fittedJaw = jaw.map(([y, l, r]) => {
-    const depth = Math.max(0, 1 - (joinY - y) / 11);
+    const depth = Math.max(0, 1 - (joinY - y) / blendHeight);
     const t = depth * depth * (3 - 2 * depth);
     return [y, l + (left - l) * t, r + (right - r) * t];
   });

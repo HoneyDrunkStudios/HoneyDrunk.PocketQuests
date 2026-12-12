@@ -1,9 +1,11 @@
-import type { FaceFeature } from "./avatar-customization";
+import type { FaceFeature, HairFeature } from "./avatar-customization";
 import {
   avatarItemsById,
   eyeColorNames,
   eyeShapes,
   facesForBody,
+  hairNames,
+  hairStyles,
   jawShapes,
   skinTones,
   type AvatarLook,
@@ -136,6 +138,18 @@ export function shuffleClothingPiece(
   if (!options.length) return look;
   const id = options[Math.floor(random() * options.length)];
   return selectAvatarItem(look, boots ? "shoes" : "pants", id);
+}
+
+export function shuffleHairFeature(
+  look: AvatarLook,
+  feature: HairFeature,
+  random = Math.random,
+): AvatarLook {
+  const style = feature === "Hair style";
+  const slot = style ? "hairStyle" : "hairColor";
+  const count = style ? hairStyles.length : hairNames.length;
+  const offset = 1 + Math.floor(random() * (count - 1));
+  return { ...look, [slot]: (look[slot] + offset) % count };
 }
 
 /** Keep one-feature rolls distinct, including a return to the painted nose. */

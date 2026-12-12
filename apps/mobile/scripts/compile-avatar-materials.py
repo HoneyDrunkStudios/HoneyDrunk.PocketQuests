@@ -269,7 +269,7 @@ def square_jaw_fade(above_chin):
     # The painted ramus is nearly vertical below the ear. Widening that
     # stretch produces a ledge. Shift the corner down into the taper and
     # return to the original silhouette before reaching the chin pad.
-    return ease((23 - above_chin) / 13) * ease((above_chin - 3) / 8)
+    return ease((23 - above_chin) / 13) * ease((above_chin - 5) / 7)
 
 
 def jaw_image(image, placement, choice, head_seat, chin_y):

@@ -68,6 +68,7 @@ import {
   selectAvatarItem,
   shuffleClothingPiece,
   shuffleFaceFeature,
+  shuffleHairFeature,
 } from "./avatar-creator-choices";
 
 const creatorTabs = [
@@ -128,6 +129,10 @@ function Wardrobe({
     equipmentOnly ? "Outfit" : "Body",
   );
   const [faceFilter, setFaceFilter] = useState<FaceFilter>("All");
+  const [hairFilter, setHairFilter] = useState<"All" | "Style" | "Color">("All");
+  const hairFeature = section !== "Hair" || hairFilter === "All"
+    ? undefined
+    : hairFilter === "Style" ? "Hair style" : "Hair color";
   const allFeatures = faceFilter === "All";
   const [clothing, setClothing] = useState<"Looks" | "Trousers" | "Boots">(
     "Looks",
@@ -180,16 +185,16 @@ function Wardrobe({
   const detail =
     section === "Outfit" && clothing !== "Looks" ? clothing : undefined;
   const feature = section === "Face" && !allFeatures ? faceFilter : undefined;
-  const restoreGroup = feature ?? detail ?? (section === "Outfit" ? "Clothing" : section);
+  const restoreGroup = hairFeature ?? feature ?? detail ?? (section === "Outfit" ? "Clothing" : section);
   const restoredCode = initialLook && restoreAvatarSection(choice, initialLook, restoreGroup);
-  const restoreLabel = feature === "Shape" ? "Face shape" : (feature ?? detail ?? section);
+  const restoreLabel = hairFeature ?? (feature === "Shape" ? "Face shape" : (feature ?? detail ?? section));
   const zoomed =
     zoomOverride ?? (section === "Face" || section === "Hair" || !!detail);
   const availableHeight = editorHeight || height - 100;
   const compact = availableHeight < 565;
   const previewSize = Math.max(
     112,
-    Math.min(300, availableHeight * (compact ? 0.3 : 0.35)),
+    Math.min(300, availableHeight * (compact ? 0.28 : 0.35)),
   );
   const compareCode = comparing ? history.at(-1) : undefined;
   const { changeAvatar: saveAvatar } = appearance;
@@ -241,6 +246,10 @@ function Wardrobe({
     setAdvanceCode(null);
   };
   const shuffle = (all: boolean) => {
+    if (!all && hairFeature) {
+      preview(encodeAvatar(shuffleHairFeature(look, hairFeature)));
+      return;
+    }
     if (!all && feature) {
       preview(encodeAvatar(shuffleFaceFeature(look, feature)));
       return;
@@ -288,9 +297,11 @@ function Wardrobe({
     }));
   const options = (title: string, slot: AvatarOrdinal, names: string[]) => (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={styles.subtitle}>
-        {title}
-      </Text>
+      {!(compact && hairFeature === "Hair color") && (
+        <Text accessibilityRole="header" style={styles.subtitle}>
+          {title}
+        </Text>
+      )}
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={title}
@@ -537,6 +548,7 @@ function Wardrobe({
       optionsScroll.current?.scrollTo?.({ y: 0, animated: false });
     setSection(name);
     setFaceFilter("All");
+    setHairFilter("All");
     setClothing("Looks");
     setZoomOverride(null);
   };
@@ -577,7 +589,7 @@ function Wardrobe({
     <View
       testID="avatar-creator"
       onLayout={(event) => setEditorHeight(event.nativeEvent.layout.height)}
-      style={{ flex: 1, minHeight: 0, gap: 8 }}
+      style={{ flex: 1, minHeight: 0, gap: compact ? 5 : 8 }}
     >
       <View
         testID="creator-preview"
@@ -652,7 +664,7 @@ function Wardrobe({
                 },
               ]}
             >
-              {comparing ? "Previous · Back" : "Compare"}
+              {comparing ? "Previous" : "Compare"}
             </Text>
           </Pressable>
         )}
@@ -717,9 +729,11 @@ function Wardrobe({
               },
             ]}
           >
-            {section === "Accessories"
-              ? "Shuffle gear"
-              : "Shuffle " + shuffleTarget}
+            {compact && hairFeature
+              ? "Shuffle " + hairFilter.toLowerCase()
+              : section === "Accessories"
+                ? "Shuffle gear"
+                : "Shuffle " + shuffleTarget}
           </Text>
         </Pressable>
         {!equipmentOnly && (
@@ -730,7 +744,7 @@ function Wardrobe({
             onPress={() => allLocked ? setEditingLocks(true) : shuffle(true)}
             style={{
               minHeight: 46,
-              paddingHorizontal: 8,
+              paddingHorizontal: compact ? 4 : 8,
               justifyContent: "center",
               alignItems: "center",
               borderRadius: 14,
@@ -805,6 +819,47 @@ function Wardrobe({
           {tabButtons}
         </View>
       )}
+      {section === "Hair" && (
+        <View style={{ flexDirection: "row", gap: 4 }}>
+          {(["All", "Style", "Color"] as const).map((part) => {
+            const active = hairFilter === part;
+            const value = part === "Style"
+              ? hairStyles[look.hairStyle]
+              : hairNames[look.hairColor];
+            const title = part === "All" ? "all hair" : "hair " + part.toLowerCase();
+            return (
+              <Pressable
+                key={part}
+                accessibilityRole="button"
+                accessibilityLabel={"Show " + title}
+                accessibilityValue={part === "All" ? undefined : { text: value }}
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setHairFilter(part);
+                  setComparing(false);
+                  optionsScroll.current?.scrollTo?.({ y: 0, animated: false });
+                }}
+                style={{
+                  flex: part === "All" ? 1 : 2,
+                  minWidth: 44,
+                  minHeight: 48,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderBottomWidth: active ? 3 : 1,
+                  borderBottomColor: active ? colors.ochre : colors.line,
+                }}
+              >
+                <Text style={[styles.text, { fontFamily: active ? "QuestSansBold" : "QuestSans" }]}>
+                  {part}
+                </Text>
+                {part !== "All" && (
+                  <Text style={[styles.muted, { textAlign: "center" }]}>{value}</Text>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       {section === "Outfit" && (
         <View style={{ flexDirection: "row", gap: 6 }}>
           {(["Looks", "Trousers", "Boots"] as const).map((part) => {
@@ -852,13 +907,13 @@ function Wardrobe({
         testID="creator-options"
         style={{ flex: 1, minHeight: 0 }}
         contentContainerStyle={{
-          gap: feature ? 6 : 16,
-          paddingTop: feature ? 4 : 8,
+          gap: feature || hairFeature ? 6 : 16,
+          paddingTop: feature || hairFeature ? 4 : 8,
           paddingBottom: 24,
         }}
         keyboardShouldPersistTaps="handled"
       >
-        {setup && (section !== "Face" || allFeatures) && (
+        {setup && section !== "Hair" && (section !== "Face" || allFeatures) && (
           <Label style={styles.muted}>{creatorGuidance[section]}</Label>
         )}
         {section === "Body" && (
@@ -1061,12 +1116,15 @@ function Wardrobe({
         )}
         {section === "Hair" && (
           <>
-            <AvatarFeatureTiles
-              title="Hair style"
-              focus="portrait"
-              choices={outlineChoices("hairStyle", hairStyles)}
-            />
-            {options("Hair color", "hairColor", hairNames)}
+            {hairFilter !== "Color" && (
+              <AvatarFeatureTiles
+                title="Hair style"
+                focus="portrait"
+                smallPortrait={compact}
+                choices={outlineChoices("hairStyle", hairStyles)}
+              />
+            )}
+            {hairFilter !== "Style" && options("Hair color", "hairColor", hairNames)}
           </>
         )}
         {section === "Outfit" && (

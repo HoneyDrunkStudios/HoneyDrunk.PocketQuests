@@ -121,10 +121,16 @@ const faceFeatureSlots = {
   Shape: ["face"],
 } as const satisfies Record<string, readonly (keyof AvatarLook)[]>;
 export type FaceFeature = keyof typeof faceFeatureSlots;
-type RestoreGroup = AvatarSection | FaceFeature | "Trousers" | "Boots";
+const hairFeatureSlots = {
+  "Hair style": ["hairStyle"],
+  "Hair color": ["hairColor"],
+} as const;
+export type HairFeature = keyof typeof hairFeatureSlots;
+type RestoreGroup = AvatarSection | FaceFeature | HairFeature | "Trousers" | "Boots";
 const restoreSlots = {
   ...avatarSectionSlots,
   ...faceFeatureSlots,
+  ...hairFeatureSlots,
   Trousers: [],
   Boots: [],
 } as const;

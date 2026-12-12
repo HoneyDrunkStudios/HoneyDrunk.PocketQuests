@@ -30,18 +30,22 @@ export function AvatarFeatureTiles({
   focus,
   choices,
   compact = focus === "iris",
+  smallPortrait = false,
 }: Readonly<{
   title: string;
   focus: "body" | "eyes" | "jaw" | "iris" | "nose" | "portrait";
   choices: readonly FeatureChoice[];
   compact?: boolean;
+  smallPortrait?: boolean;
 }>) {
   const { styles, colors } = useAppTheme();
   return (
     <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={styles.subtitle}>
-        {title}
-      </Text>
+      {!smallPortrait && (
+        <Text accessibilityRole="header" style={styles.subtitle}>
+          {title}
+        </Text>
+      )}
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={title}
@@ -91,7 +95,7 @@ export function AvatarFeatureTiles({
                 <AvatarFigure
                   code={encodeAvatar({ ...look, accessory: 0, extra: 0 })}
                   portrait
-                  size={76}
+                  size={smallPortrait ? 54 : 76}
                 />
               </View>
             ) : focus === "nose" || focus === "eyes" ? (

@@ -782,6 +782,51 @@ test("Android swaps baked hair and skin sprites without runtime color filters", 
   }
 });
 
+test("hair filters, rerolls and history keep the other piece and gear", async () => {
+  reset();
+  const base = {
+    ...decodeAvatar("v2:2:1:1:0:0:0:0"),
+    itemIds: ["amber-hoops", "nose-slim", "trail-boots"],
+  };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  async function savedEdit(button) {
+    const before = sent.length;
+    await view.click(button);
+    await view.flush();
+    assert.equal(sent.length, before + 1);
+    session.state.profile.avatarCode = sent.at(-1).avatarCode;
+    await view.render();
+    return decodeAvatar(sent.at(-1).avatarCode);
+  }
+  try {
+    await view.tab("Hair");
+    await view.click("Show hair style");
+    assert.equal(view.button("Selected: Hair color: Chestnut"), undefined);
+    assert.equal(sent.length, 0);
+    const styled = await savedEdit("Shuffle hair style");
+    assert.notEqual(styled.hairStyle, base.hairStyle);
+    assert.deepEqual(styled, { ...base, hairStyle: styled.hairStyle });
+    await view.click("Show hair color");
+    const dyed = await savedEdit("Shuffle hair color");
+    assert.notEqual(dyed.hairColor, base.hairColor);
+    assert.deepEqual(dyed, { ...styled, hairColor: dyed.hairColor });
+    await view.click("Compare previous look");
+    assert.ok(view.button("Show hair color").textContent.includes(hairNames[dyed.hairColor]));
+    await view.click("Show current look");
+    assert.deepEqual(await savedEdit("Undo"), styled);
+    assert.deepEqual(await savedEdit("Redo"), dyed);
+    assert.deepEqual(await savedEdit("Restore starting hair color"), styled);
+    await view.click("Show hair style");
+    assert.deepEqual(await savedEdit("Restore starting hair style"), base);
+    await view.tab("Face");
+    await view.tab("Hair");
+    assert.ok(view.button("Shuffle hair"));
+  } finally {
+    await view.close();
+  }
+});
+
 test("shuffle and restore change only the focused face feature", async () => {
   reset();
   const base = {
