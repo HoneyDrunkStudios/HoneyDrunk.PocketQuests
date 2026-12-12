@@ -782,6 +782,101 @@ test("Android swaps baked hair and skin sprites without runtime color filters", 
   }
 });
 
+test("shuffle and restore change only the focused face feature", async () => {
+  reset();
+  const base = {
+    ...decodeAvatar("v2:2:1:1:0:0:0:0"),
+    itemIds: ["amber-hoops", "nose-slim", "trail-boots"],
+  };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  async function acknowledge() {
+    const previous = sent.length;
+    await view.flush();
+    assert.equal(sent.length, previous + 1);
+    session.state.profile.avatarCode = sent.at(-1).avatarCode;
+    await view.render();
+  }
+  try {
+    await view.tab("Face");
+    await view.click("Tone 6");
+    await acknowledge();
+    const starting = decodeAvatar(sent.at(-1).avatarCode);
+    for (const [feature, keys] of [
+      ["jaw", ["jaw"]],
+      ["eyes", ["eyeShape", "eyeColor"]],
+      ["face shape", ["face"]],
+      ["nose", ["itemIds"]],
+      ["skin", ["skin"]],
+    ]) {
+      await view.click("Show " + feature);
+      if (feature === "skin") {
+        await view.click("Restore starting skin");
+        await acknowledge();
+        assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), base);
+      }
+      await view.click("Shuffle " + feature);
+      await acknowledge();
+      const rolled = decodeAvatar(sent.at(-1).avatarCode);
+      const before = feature === "skin" ? base : starting;
+      const expected = { ...before };
+      for (const key of keys) {
+        assert.notDeepEqual(rolled[key], before[key], feature);
+        expected[key] = rolled[key];
+      }
+      assert.deepEqual(rolled, expected);
+      assert.ok(rolled.itemIds.includes("amber-hoops"));
+      assert.ok(rolled.itemIds.includes("trail-boots"));
+      await view.click("Restore starting " + feature);
+      await acknowledge();
+      assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), before);
+    }
+  } finally {
+    await view.close();
+  }
+});
+
+test("face filters narrow the choices without saving or losing edits", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  const groups = () =>
+    [...view.element.querySelectorAll('[role="radiogroup"]')].map((group) =>
+      group.getAttribute("aria-label"),
+    );
+  try {
+    await view.tab("Face");
+    for (const [label, titles] of [
+      ["skin", ["Skin tone"]],
+      ["eyes", ["Eyes", "Eye color"]],
+      ["nose", ["Nose"]],
+      ["face shape", ["Face"]],
+      ["jaw", ["Jaw"]],
+    ]) {
+      await view.click("Show " + label);
+      assert.deepEqual(groups(), titles);
+    }
+    await view.flush();
+    assert.deepEqual(sent, []);
+    await view.click("Jaw: Square");
+    await view.click("Show eyes");
+    await view.click("Eyes: More open");
+    await view.click("Show all face features");
+    assert.equal(groups()[0], "Face presets");
+    assert.ok(view.button("Selected: Jaw: Square"));
+    assert.ok(view.button("Selected: Eyes: More open"));
+    await view.click("Show jaw");
+    await view.click("Undo");
+    assert.deepEqual(groups(), ["Jaw"]);
+    assert.ok(view.button("Selected: Jaw: Square"));
+    await view.tab("Hair");
+    await view.tab("Face");
+    assert.equal(groups()[0], "Face presets");
+    assert.ok(view.button("Eyes: More open"));
+  } finally {
+    await view.close();
+  }
+});
+
 test("face presets come first, keep the chosen body and hairstyle, and can be fine-tuned", async () => {
   reset();
   const view = await mount(AvatarEditor);

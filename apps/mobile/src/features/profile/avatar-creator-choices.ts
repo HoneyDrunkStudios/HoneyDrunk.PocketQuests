@@ -1,4 +1,13 @@
-import { facesForBody, avatarItemsById, type AvatarLook } from "./avatar-look";
+import type { FaceFeature } from "./avatar-customization";
+import {
+  avatarItemsById,
+  eyeColorNames,
+  eyeShapes,
+  facesForBody,
+  jawShapes,
+  skinTones,
+  type AvatarLook,
+} from "./avatar-look";
 
 export function selectAvatarItem(
   look: AvatarLook,
@@ -127,4 +136,41 @@ export function shuffleClothingPiece(
   if (!options.length) return look;
   const id = options[Math.floor(random() * options.length)];
   return selectAvatarItem(look, boots ? "shoes" : "pants", id);
+}
+
+/** Keep one-feature rolls distinct, including a return to the painted nose. */
+export function shuffleFaceFeature(
+  look: AvatarLook,
+  feature: FaceFeature,
+  random = Math.random,
+): AvatarLook {
+  function other<T>(values: readonly T[], current: T): T {
+    const choices = values.filter((value) => value !== current);
+    return choices.length ? choices[Math.floor(random() * choices.length)] : current;
+  }
+  const next = (options: readonly unknown[], current: number) =>
+    other(options.map((_, i) => i), current);
+  switch (feature) {
+    case "Skin":
+      return { ...look, skin: next(skinTones, look.skin) };
+    case "Eyes":
+      return {
+        ...look,
+        eyeShape: next(eyeShapes, look.eyeShape),
+        eyeColor: next(eyeColorNames, look.eyeColor),
+      };
+    case "Jaw":
+      return { ...look, jaw: next(jawShapes, look.jaw) };
+    case "Shape":
+      return { ...look, face: other(facesForBody(look.bodyType), look.face) };
+    case "Nose": {
+      const current = look.itemIds?.find(
+        (id) => avatarItemsById.get(id)?.slot === "nose",
+      );
+      const noses = [...avatarItemsById.values()]
+        .filter((item) => item.slot === "nose" && !item.rewardId)
+        .map((item) => item.id);
+      return selectAvatarItem(look, "nose", other([undefined, ...noses], current));
+    }
+  }
 }

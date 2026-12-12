@@ -67,6 +67,7 @@ import {
   wornAccessories,
   selectAvatarItem,
   shuffleClothingPiece,
+  shuffleFaceFeature,
 } from "./avatar-creator-choices";
 
 const creatorTabs = [
@@ -83,6 +84,9 @@ const creatorStarter = encodeAvatar({
   ...starterLook,
   face: matchingFace(starterLook.face, starterLook.bodyType),
 });
+const faceFilters = ["All", "Skin", "Eyes", "Nose", "Jaw", "Shape"] as const;
+type FaceFilter = (typeof faceFilters)[number];
+
 const creatorGuidance: Record<CreatorTab, string> = {
   Body: "Choose a body type and build.",
   Face: "Start with a preset or customize each feature.",
@@ -123,6 +127,8 @@ function Wardrobe({
   const [section, setSection] = useState<CreatorTab>(
     equipmentOnly ? "Outfit" : "Body",
   );
+  const [faceFilter, setFaceFilter] = useState<FaceFilter>("All");
+  const allFeatures = faceFilter === "All";
   const [clothing, setClothing] = useState<"Looks" | "Trousers" | "Boots">(
     "Looks",
   );
@@ -173,9 +179,10 @@ function Wardrobe({
   );
   const detail =
     section === "Outfit" && clothing !== "Looks" ? clothing : undefined;
-  const restoreGroup = detail ?? (section === "Outfit" ? "Clothing" : section);
+  const feature = section === "Face" && !allFeatures ? faceFilter : undefined;
+  const restoreGroup = feature ?? detail ?? (section === "Outfit" ? "Clothing" : section);
   const restoredCode = initialLook && restoreAvatarSection(choice, initialLook, restoreGroup);
-  const restoreLabel = detail ?? section;
+  const restoreLabel = feature === "Shape" ? "Face shape" : (feature ?? detail ?? section);
   const zoomed =
     zoomOverride ?? (section === "Face" || section === "Hair" || !!detail);
   const availableHeight = editorHeight || height - 100;
@@ -234,6 +241,10 @@ function Wardrobe({
     setAdvanceCode(null);
   };
   const shuffle = (all: boolean) => {
+    if (!all && feature) {
+      preview(encodeAvatar(shuffleFaceFeature(look, feature)));
+      return;
+    }
     if (!all && detail) {
       const next = shuffleClothingPiece(look, detail, detail === "Boots" ? boots : dyes);
       preview(encodeAvatar(next));
@@ -439,7 +450,7 @@ function Wardrobe({
       availableCosmetic(item.rewardId, state.entitlements),
   );
   const chosenBoots = boots.find((item) => wornItemIds.includes(item.id));
-  const shuffleTarget = detail === "Trousers" ? "dye" : (detail ?? section).toLowerCase();
+  const shuffleTarget = detail === "Trousers" ? "dye" : restoreLabel.toLowerCase();
   const canChooseBackdrop =
     backdrops.filter((item) =>
       availableCosmetic(item.rewardId, state.entitlements),
@@ -522,7 +533,10 @@ function Wardrobe({
   const waitingForSave = advanceCode !== null && !error;
   const chooseSection = (name: CreatorTab) => {
     resetTools();
+    if (section === name)
+      optionsScroll.current?.scrollTo?.({ y: 0, animated: false });
     setSection(name);
+    setFaceFilter("All");
     setClothing("Looks");
     setZoomOverride(null);
   };
@@ -837,10 +851,14 @@ function Wardrobe({
         ref={optionsScroll}
         testID="creator-options"
         style={{ flex: 1, minHeight: 0 }}
-        contentContainerStyle={{ gap: 16, paddingTop: 8, paddingBottom: 24 }}
+        contentContainerStyle={{
+          gap: feature ? 6 : 16,
+          paddingTop: feature ? 4 : 8,
+          paddingBottom: 24,
+        }}
         keyboardShouldPersistTaps="handled"
       >
-        {setup && (
+        {setup && (section !== "Face" || allFeatures) && (
           <Label style={styles.muted}>{creatorGuidance[section]}</Label>
         )}
         {section === "Body" && (
@@ -860,122 +878,185 @@ function Wardrobe({
         )}
         {section === "Face" && (
           <>
-            <AvatarFeatureTiles
-              title="Face presets"
-              focus="portrait"
-              choices={facePresets.map((preset) => {
-                const next = applyFacePreset(look, preset);
-                return {
-                  name: preset.name,
-                  look: { ...next, pose: displayedPose },
-                  selected: encodeAvatar(next) === encodeAvatar(look),
-                  choose: () => preview(encodeAvatar(next)),
-                };
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+              {faceFilters.map((filter) => {
+                const active = filter === faceFilter;
+                return (
+                  <Pressable
+                    key={filter}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      filter === "All"
+                        ? "Show all face features"
+                        : "Show " + (filter === "Shape" ? "face shape" : filter.toLowerCase())
+                    }
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      setFaceFilter(filter);
+                      setComparing(false);
+                      optionsScroll.current?.scrollTo?.({ y: 0, animated: false });
+                    }}
+                    style={({ pressed }) => ({
+                      flexGrow: 1,
+                      minWidth: 44,
+                      minHeight: 44,
+                      paddingHorizontal: 4,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 12,
+                      backgroundColor: active ? colors.green : colors.card,
+                      opacity: previewOpacity(pressed),
+                    })}
+                  >
+                    <Text
+                      style={[
+                        styles.text,
+                        {
+                          fontSize: 14,
+                          color: active ? colors.onGold : colors.ink,
+                          fontWeight: active ? "700" : "400",
+                        },
+                      ]}
+                    >
+                      {filter}
+                    </Text>
+                  </Pressable>
+                );
               })}
-            />
-            <Label style={styles.muted}>
-              Presets change skin, eyes, nose, jaw and face shape.
-            </Label>
-            {options(
-              "Skin tone",
-              "skin",
-              skinTones.map((_, index) => "Tone " + (index + 1)),
-            )}
-            <AvatarFeatureTiles
-              title="Eyes"
-              focus="eyes"
-              choices={eyeShapes.map((name, eyeShape) => ({
-                name,
-                look: { ...displayLook, eyeShape },
-                selected: eyeShape === look.eyeShape,
-                choose: () => choose("eyeShape", eyeShape),
-              }))}
-            />
-            <AvatarFeatureTiles
-              title="Eye color"
-              focus="iris"
-              choices={eyeColorNames.map((name, eyeColor) => ({
-                name,
-                look: { ...displayLook, eyeColor },
-                selected: eyeColor === look.eyeColor,
-                choose: () => choose("eyeColor", eyeColor),
-              }))}
-            />
-            <AvatarFeatureTiles
-              title="Nose"
-              focus="nose"
-              choices={[
-                { name: "Preset", id: undefined },
-                ...avatarItems.filter((item) => item.slot === "nose"),
-              ].map(({ name, id }) => ({
-                name,
-                look: selectAvatarItem(displayLook, "nose", id),
-                selected: id
-                  ? wornItemIds.includes(id)
-                  : !avatarItems.some(
-                      (item) =>
-                        item.slot === "nose" && wornItemIds.includes(item.id),
-                    ),
-                choose: () =>
-                  preview(encodeAvatar(selectAvatarItem(look, "nose", id))),
-              }))}
-            />
-            <AvatarFeatureTiles
-              title="Jaw"
-              focus="jaw"
-              choices={outlineChoices("jaw", jawShapes)}
-            />
-            <Text accessibilityRole="header" style={styles.subtitle}>
-              Face shape
-            </Text>
-            <View
-              accessibilityRole="radiogroup"
-              accessibilityLabel="Face"
-              style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}
-            >
-              {faceChoices.map((index) => (
-                <Pressable
-                  key={index}
-                  accessibilityRole="radio"
-                  accessibilityLabel={
-                    (look.face === index ? "Selected: " : "") +
-                    "Face: " +
-                    faceNames[index]
-                  }
-                  accessibilityState={{
-                    checked: look.face === index,
-                  }}
-                  onPress={() => choose("face", index)}
-                  style={{
-                    minWidth: 100,
-                    flexGrow: 1,
-                    alignItems: "center",
-                    padding: 10,
-                    borderRadius: 12,
-                    borderWidth: 2,
-                    borderColor:
-                      look.face === index ? colors.ochre : colors.line,
-                    backgroundColor: colors.card,
-                  }}
-                >
-                  <View pointerEvents="none" aria-hidden>
-                    <AvatarFigure
-                      code={encodeAvatar({
-                        ...look,
-                        face: index,
-                        pose: displayedPose,
-                        hairStyle: 7,
-                        accessory: 0,
-                        extra: 0,
-                      })}
-                      portrait
-                      size={90}
-                    />
-                  </View>
-                  <Text style={styles.text}>{faceNames[index]}</Text>
-                </Pressable>
-              ))}
             </View>
+            {allFeatures && (
+              <>
+                <AvatarFeatureTiles
+                  title="Face presets"
+                  focus="portrait"
+                  choices={facePresets.map((preset) => {
+                    const next = applyFacePreset(look, preset);
+                    return {
+                      name: preset.name,
+                      look: { ...next, pose: displayedPose },
+                      selected: encodeAvatar(next) === encodeAvatar(look),
+                      choose: () => preview(encodeAvatar(next)),
+                    };
+                  })}
+                />
+                <Label style={styles.muted}>
+                  Presets change skin, eyes, nose, jaw and face shape.
+                </Label>
+              </>
+            )}
+            {(allFeatures || faceFilter === "Skin") &&
+              options(
+                "Skin tone",
+                "skin",
+                skinTones.map((_, index) => "Tone " + (index + 1)),
+              )}
+            {(allFeatures || faceFilter === "Eyes") && (
+              <>
+                <AvatarFeatureTiles
+                  title="Eyes"
+                  focus="eyes"
+                  choices={eyeShapes.map((name, eyeShape) => ({
+                    name,
+                    look: { ...displayLook, eyeShape },
+                    selected: eyeShape === look.eyeShape,
+                    choose: () => choose("eyeShape", eyeShape),
+                  }))}
+                />
+                <AvatarFeatureTiles
+                  title="Eye color"
+                  focus="iris"
+                  choices={eyeColorNames.map((name, eyeColor) => ({
+                    name,
+                    look: { ...displayLook, eyeColor },
+                    selected: eyeColor === look.eyeColor,
+                    choose: () => choose("eyeColor", eyeColor),
+                  }))}
+                />
+              </>
+            )}
+            {(allFeatures || faceFilter === "Nose") && (
+              <AvatarFeatureTiles
+                title="Nose"
+                focus="nose"
+                choices={[
+                  { name: "Preset", id: undefined },
+                  ...avatarItems.filter((item) => item.slot === "nose"),
+                ].map(({ name, id }) => ({
+                  name,
+                  look: selectAvatarItem(displayLook, "nose", id),
+                  selected: id
+                    ? wornItemIds.includes(id)
+                    : !avatarItems.some(
+                        (item) =>
+                          item.slot === "nose" && wornItemIds.includes(item.id),
+                      ),
+                  choose: () =>
+                    preview(encodeAvatar(selectAvatarItem(look, "nose", id))),
+                }))}
+              />
+            )}
+            {(allFeatures || faceFilter === "Jaw") && (
+              <AvatarFeatureTiles
+                title="Jaw"
+                focus="jaw"
+                choices={outlineChoices("jaw", jawShapes)}
+              />
+            )}
+            {(allFeatures || faceFilter === "Shape") && (
+              <>
+                <Text accessibilityRole="header" style={styles.subtitle}>
+                  Face shape
+                </Text>
+                <View
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel="Face"
+                  style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}
+                >
+                  {faceChoices.map((index) => (
+                    <Pressable
+                      key={index}
+                      accessibilityRole="radio"
+                      accessibilityLabel={
+                        (look.face === index ? "Selected: " : "") +
+                        "Face: " +
+                        faceNames[index]
+                      }
+                      accessibilityState={{
+                        checked: look.face === index,
+                      }}
+                      onPress={() => choose("face", index)}
+                      style={{
+                        minWidth: 100,
+                        flexGrow: 1,
+                        alignItems: "center",
+                        padding: 10,
+                        borderRadius: 12,
+                        borderWidth: 2,
+                        borderColor:
+                          look.face === index ? colors.ochre : colors.line,
+                        backgroundColor: colors.card,
+                      }}
+                    >
+                      <View pointerEvents="none" aria-hidden>
+                        <AvatarFigure
+                          code={encodeAvatar({
+                            ...look,
+                            face: index,
+                            pose: displayedPose,
+                            hairStyle: 7,
+                            accessory: 0,
+                            extra: 0,
+                          })}
+                          portrait
+                          size={90}
+                        />
+                      </View>
+                      <Text style={styles.text}>{faceNames[index]}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            )}
           </>
         )}
         {section === "Hair" && (

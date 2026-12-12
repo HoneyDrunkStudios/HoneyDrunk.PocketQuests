@@ -61,6 +61,8 @@ Home centers the full traveler in proportional, bottom-anchored day/night scenes
 
 At ease (pose 0) and Front-facing (2) are free. Relaxed stance (1) requires `PQ-CAT-B01`. Front-facing uses its own registered body, face and hair art for a straight-on view. Floating islands is free and has day/night theme variants. Golden horizon requires `PQ-CAT-A01`; Moonlit sky requires `PQ-CAT-F02`. Theme changes do not equip or grant rewards.
 
+In Face, select Skin, Eyes, Nose, Jaw or Shape to show only those choices. Eyes includes iris color. All brings back presets and every control. Selecting a filter does not edit the traveler. Shuffle and Restore target only the feature shown, including both eye shape and iris color for Eyes. In All, they apply to Face as a group. Reopening Face returns to All.
+
 ## Quiet saves and ownership
 
 Opening the creator or Wardrobe preserves the saved face, including older faces outside the current body typeâ€™s suggested set. The picker includes the travelerâ€™s current face. Editing clothing, hair, pose or body type preserves that face. Selecting another face, applying a face preset, shuffling the face or using Randomize can change it.

@@ -113,11 +113,27 @@ export function randomizeAvatarSection(
   return encodeAvatar(current);
 }
 
-const sectionForItem = new Map<string, AvatarSection | "Trousers" | "Boots">(
+const faceFeatureSlots = {
+  Skin: ["skin"],
+  Eyes: ["eyeShape", "eyeColor"],
+  Nose: [],
+  Jaw: ["jaw"],
+  Shape: ["face"],
+} as const satisfies Record<string, readonly (keyof AvatarLook)[]>;
+export type FaceFeature = keyof typeof faceFeatureSlots;
+type RestoreGroup = AvatarSection | FaceFeature | "Trousers" | "Boots";
+const restoreSlots = {
+  ...avatarSectionSlots,
+  ...faceFeatureSlots,
+  Trousers: [],
+  Boots: [],
+} as const;
+
+const sectionForItem = new Map<string, RestoreGroup>(
   avatarItemRules.map(({ id, slot }) => [
     id,
     slot === "nose"
-      ? "Face"
+      ? "Nose"
       : slot === "pants"
         ? "Trousers"
         : slot === "shoes"
@@ -130,17 +146,17 @@ const sectionForItem = new Map<string, AvatarSection | "Trousers" | "Boots">(
 export function restoreAvatarSection(
   code: string,
   saved: string,
-  section: AvatarSection | "Trousers" | "Boots",
+  section: RestoreGroup,
 ) {
   const current = decodeAvatar(code);
   const original = decodeAvatar(saved);
-  if (section !== "Trousers" && section !== "Boots") {
-    for (const slot of avatarSectionSlots[section])
-      current[slot] = original[slot];
-  }
+  for (const slot of restoreSlots[section]) current[slot] = original[slot];
   const includes = (id: string) => {
     const group = sectionForItem.get(id);
-    return group === section || (section === "Identity" && group === "Face");
+    return (
+      group === section ||
+      (group === "Nose" && (section === "Face" || section === "Identity"))
+    );
   };
   const restored = (original.itemIds ?? []).filter(includes);
   // Keep the newer wire format once a catalog item has been worn.
