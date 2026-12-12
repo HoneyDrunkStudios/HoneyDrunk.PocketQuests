@@ -1,0 +1,26 @@
+{
+  "id": "trail-sword",
+  "name": "Trail sword",
+  "slot": "sword",
+  "rewardId": "PQ-RANK-E",
+  "art": {
+    "sword": {
+      "file": "source.png",
+      "sha256": "90a2b5f98acd7f0e4bd40410059ace22527b7bbfa11caffed9211035c81d009f",
+      "crop": [355, 42, 310, 1446],
+      "size": [48, 224]
+    }
+  },
+  "variants": [
+    {
+      "attachments": [
+        {
+          "anchor": "beltLeft",
+          "layers": [
+            { "art": "sword", "side": "underArms", "pin": [44, 69], "angle": 13 }
+          ]
+        }
+      ]
+    }
+  ]
+}
