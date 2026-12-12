@@ -189,7 +189,7 @@ export function Onboarding({
               Step 2 of 5 · {steps[1]}
             </Text>
           </View>
-          <SessionRecovery />
+          <SessionRecovery compact />
           {traveler.error && (
             <>
               <Label>{traveler.error}</Label>

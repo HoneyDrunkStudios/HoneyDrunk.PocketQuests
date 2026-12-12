@@ -3,7 +3,7 @@ import {
   AppearanceSaveNotice,
 } from "../features/profile/appearance-autosave";
 import { AppTour } from "../features/profile/app-tour";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { useFonts } from "expo-font";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { StatusBar } from "expo-status-bar";
@@ -88,6 +88,12 @@ function JournalStatusBar() {
   const { isDark } = useAppTheme();
   return <StatusBar style={isDark ? "light" : "dark"} />;
 }
+function GlobalAppearanceNotice() {
+  const path = usePathname();
+  // The two fixed editors show their status in the footer, outside the picker.
+  return path === "/wardrobe" || path === "/avatar" ? null : <AppearanceSaveNotice />;
+}
+
 export default function Layout() {
   const [fontsLoaded, fontError] = useFonts({
     JournalSerifBold: require("../../assets/fonts/JournalSerifBold.ttf"),
@@ -104,7 +110,7 @@ export default function Layout() {
           <SessionNavigator />
           <CompletionOverlay />
           <AppTour />
-          <AppearanceSaveNotice />
+          <GlobalAppearanceNotice />
         </AppearanceAutosaveProvider>
       </SessionProvider>
     </DisplayModeProvider>

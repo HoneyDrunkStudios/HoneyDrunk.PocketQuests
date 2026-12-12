@@ -583,8 +583,20 @@ function Wardrobe({
       </Text>
     </Pressable>
   ));
+  const saveStatus = (
+    <View accessibilityLiveRegion="polite" style={{ gap: 4 }}>
+      <Label style={styles.muted}>
+        {appearance.notice || (offline ? "Offline editing" : "Changes save automatically.")}
+      </Label>
+      {appearance.failed && (
+        <Button title="Retry appearance save" secondary onPress={appearance.retry} />
+      )}
+    </View>
+  );
   if (!appearance.draftReady)
-    return <Label>{appearance.notice || "Opening your traveler…"}</Label>;
+    return !setup && appearance.notice
+      ? saveStatus
+      : <Label>{appearance.notice || "Opening your traveler…"}</Label>;
   return (
     <View
       testID="avatar-creator"
@@ -1131,9 +1143,11 @@ function Wardrobe({
           <>
             {clothing === "Trousers" && (
               <View style={{ gap: 8 }}>
-                <Text accessibilityRole="header" style={styles.subtitle}>
-                  Trouser color
-                </Text>
+                {!(compact && offline) && (
+                  <Text accessibilityRole="header" style={styles.subtitle}>
+                    Trouser color
+                  </Text>
+                )}
                 <View style={{ flexDirection: "row", gap: 6 }}>
                   {[
                     { id: undefined, name: "Original", trouserDye: undefined },
@@ -1481,7 +1495,7 @@ function Wardrobe({
             This item is no longer available. Choose something you own.
           </Label>
         )}
-        {offline && (
+        {offline && setup && (
           <Label>Reconnect when you’re ready to save your traveler.</Label>
         )}
       </ScrollView>
@@ -1518,13 +1532,10 @@ function Wardrobe({
             />
           </View>
         </View>
-      ) : (
-        <Label style={styles.muted}>
-          {offline ? "Offline editing" : "Changes save automatically."}
-        </Label>
-      )}
+      ) : null}
       </>
       )}
+      {!setup && (!editingLocks || appearance.notice) && saveStatus}
     </View>
   );
 }

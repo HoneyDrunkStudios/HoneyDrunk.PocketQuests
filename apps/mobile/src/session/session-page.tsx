@@ -30,7 +30,7 @@ export function Page({
           }}
         >
           {header}
-          <SessionRecovery />
+          <SessionRecovery compact />
           {children}
         </View>
       </View>
