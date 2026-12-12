@@ -32,6 +32,19 @@ export const avatarSectionSlots = {
 } as const satisfies Record<string, readonly (keyof AvatarLook)[]>;
 export type AvatarSection = keyof typeof avatarSectionSlots;
 
+export const rollGroups = ["Body", "Face", "Hair", "Clothing", "Accessories"] as const;
+export type RollGroup = (typeof rollGroups)[number];
+
+export function keptTraits(groups: readonly RollGroup[]) {
+  const kept: Partial<Record<keyof AvatarLook, boolean>> = {};
+  for (const group of groups) {
+    for (const field of avatarSectionSlots[group]) kept[field] = true;
+  }
+  // Face art belongs to a body set. Changing the build is still safe.
+  if (kept.face) kept.bodyType = true;
+  return kept;
+}
+
 /** Changes only the selected group; kept traits and current reward ownership apply. */
 export function randomizeAvatarSection(
   code: string,

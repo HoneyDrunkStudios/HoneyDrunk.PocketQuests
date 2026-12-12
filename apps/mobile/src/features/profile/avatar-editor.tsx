@@ -56,7 +56,8 @@ import {
   starterAvatar,
   type AvatarOrdinal,
 } from "./avatar-look";
-import { randomizeAvatarSection, restoreAvatarSection } from "./avatar-customization";
+import { keptTraits, randomizeAvatarSection, restoreAvatarSection, rollGroups, type RollGroup } from "./avatar-customization";
+import { RollOptions } from "./avatar-roll-options";
 import {
   matchingFace,
   facesForBody,
@@ -130,6 +131,9 @@ function Wardrobe({
   const [initialLook, setInitialLook] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
   const [future, setFuture] = useState<string[]>([]);
+  const [locks, setLocks] = useState<RollGroup[]>([]);
+  const [editingLocks, setEditingLocks] = useState(false);
+  const allLocked = locks.length === rollGroups.length;
   const [pickedBuild, setPickedBuild] = useState(false);
   const [zoomOverride, setZoomOverride] = useState<boolean | null>(null);
   const [editorHeight, setEditorHeight] = useState(0);
@@ -177,7 +181,7 @@ function Wardrobe({
   const availableHeight = editorHeight || height - 100;
   const compact = availableHeight < 565;
   const previewSize = Math.max(
-    96,
+    112,
     Math.min(300, availableHeight * (compact ? 0.3 : 0.35)),
   );
   const compareCode = comparing ? history.at(-1) : undefined;
@@ -241,7 +245,7 @@ function Wardrobe({
         choice,
         all ? "All" : group,
         state.entitlements,
-        {},
+        all ? keptTraits(locks) : {},
       ),
     );
     if (!saved && section === "Body" && !all)
@@ -583,6 +587,29 @@ function Wardrobe({
           garmentFocus={zoomed ? detail : undefined}
           size={previewSize}
         />
+        {!equipmentOnly && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Randomize options"
+            accessibilityState={{ expanded: editingLocks }}
+            aria-expanded={editingLocks}
+            accessibilityHint={locks.length + " groups locked"}
+            onPress={() => {
+              resetTools();
+              setEditingLocks(!editingLocks);
+            }}
+            style={{
+              position: "absolute", bottom: 8, left: 8, minHeight: 44, minWidth: 52,
+              justifyContent: "center", alignItems: "center", paddingHorizontal: 10,
+              backgroundColor: locks.length || editingLocks ? colors.green : colors.paper,
+              borderRadius: 14,
+            }}
+          >
+            <Text style={[styles.text, {fontSize:13, color:locks.length || editingLocks ? colors.onGold : colors.green}]}>
+              {locks.length ? "Locks · " + locks.length : "Locks"}
+            </Text>
+          </Pressable>
+        )}
         {history.length > 0 && (
           <Pressable
             accessibilityRole="button"
@@ -641,6 +668,15 @@ function Wardrobe({
           </Text>
         </Pressable>
       </View>
+      {editingLocks ? (
+        <RollOptions
+          locks={locks}
+          setLocks={setLocks}
+          roll={() => shuffle(true)}
+          close={() => setEditingLocks(false)}
+        />
+      ) : (
+      <>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pressable
           accessibilityRole="button"
@@ -675,9 +711,9 @@ function Wardrobe({
         {!equipmentOnly && (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Randomize"
-            accessibilityHint="Shuffle your entire traveler"
-            onPress={() => shuffle(true)}
+            accessibilityLabel={allLocked ? "Unlock features" : "Randomize"}
+            accessibilityHint={allLocked ? "Open locks to choose what can change" : "Shuffle unlocked features"}
+            onPress={() => allLocked ? setEditingLocks(true) : shuffle(true)}
             style={{
               minHeight: 46,
               paddingHorizontal: 8,
@@ -688,7 +724,7 @@ function Wardrobe({
             }}
           >
             <Text style={[styles.text, { fontSize: 14, color: colors.green }]}>
-              Randomize
+              {allLocked ? "Unlock" : "Randomize"}
             </Text>
           </Pressable>
         )}
@@ -1347,6 +1383,8 @@ function Wardrobe({
         <Label style={styles.muted}>
           {offline ? "Offline editing" : "Changes save automatically."}
         </Label>
+      )}
+      </>
       )}
     </View>
   );

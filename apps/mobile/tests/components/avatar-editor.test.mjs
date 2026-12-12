@@ -88,6 +88,7 @@ const {
 } = require("../../src/features/profile/avatar-look.ts");
 const {
   avatarSectionSlots,
+  keptTraits,
   randomizeAvatarSection,
   restoreAvatarSection,
 } = require("../../src/features/profile/avatar-customization.ts");
@@ -2067,5 +2068,60 @@ test("detail shuffle changes only the focused piece and skips visually identical
     assert.equal(view.button("Restore starting trousers"), undefined);
   } finally {
     await view.close();
+  }
+});
+
+test("face locks keep the matched head and skin across body rolls, even after a direct edit", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["field-boots", "nose-slim", "pine-dye"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.click("Randomize options");
+    assert.equal(view.button("Randomize options").getAttribute("aria-expanded"), "true");
+    assert.equal(view.button("Lock face").getAttribute("aria-checked"), "false");
+    await view.click("Lock face");
+    await view.click("Lock hair");
+    assert.equal(view.button("Lock face").getAttribute("aria-checked"), "true");
+    assert.equal(view.button("Lock hair").getAttribute("aria-checked"), "true");
+    await view.click("Done");
+    await view.flush();
+    assert.equal(sent.length, 0);
+    await view.click("Teal");
+    await view.click("Randomize");
+    await view.flush();
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    for (const key of [...avatarSectionSlots.Face, "bodyType", "hairStyle"])
+      assert.equal(look[key], base[key], key);
+    assert.equal(hairNames[look.hairColor], "Teal");
+    assert.deepEqual(look.itemIds, base.itemIds);
+    await view.click("Randomize options");
+    await view.click("Lock body");
+    await view.click("Lock outfit");
+    await view.click("Lock accessories");
+    await view.click("Done");
+    assert.ok(view.button("Unlock features"));
+    await view.click("Unlock features");
+    await view.click("Unlock all");
+    assert.equal(view.button("Lock face").getAttribute("aria-checked"), "false");
+    await view.click("Done");
+    assert.equal(view.button("Randomize options").getAttribute("aria-expanded"), "false");
+    assert.ok(view.button("Randomize"));
+    assert.equal(sent.length, 1);
+  } finally {
+    await view.close();
+  }
+});
+
+test("a body lock refits generated faces and outfit locks cannot retain a revoked reward", () => {
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), outfit: 3 };
+  const { facesForBody } = require("../../src/features/profile/avatar-creator-choices.ts");
+  for (const random of [0, 0.12, 0.75, 0.99]) {
+    const look = decodeAvatar(randomizeAvatarSection(encodeAvatar(base), "All", [],
+      keptTraits(["Body", "Clothing"]), () => random));
+    assert.equal(look.bodyType, base.bodyType);
+    assert.equal(look.build, base.build);
+    assert.ok(facesForBody(base.bodyType).includes(look.face));
+    assert.ok(canWear(look, []));
   }
 });

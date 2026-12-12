@@ -65,7 +65,9 @@ At ease (pose 0) and Front-facing (2) are free. Relaxed stance (1) requires `PQ-
 
 Opening the creator or Wardrobe preserves the saved face, including older faces outside the current body typeâ€™s suggested set. The picker includes the travelerâ€™s current face. Editing clothing, hair, pose or body type preserves that face. Selecting another face, applying a face preset, shuffling the face or using Randomize can change it.
 
-Room opens the full editor through Edit traveler. Shuffle changes the current section. Randomize preserves room, scene and catalog pieces. Compare temporarily shows the last look without saving. One tap replaces exclusive quest gear. When wearing both glasses and scarf, choose which one a quest item should replace. Undo reverses the whole swap.
+Room opens the full editor through Edit traveler. Shuffle changes the current section. Trousers and Boots each have a separate shuffle that skips the current look. Restore returns one group to how it looked at the first edit, even after autosave.
+
+Open Locks to keep any combination of body, face, hair, outfit and accessories during Randomize. Face includes body type so generated builds stay in the same face set. A direct edit or section shuffle still changes a locked feature. The next roll keeps the new choice. Locks last for this editor visit and never grant an unearned reward. Randomize preserves room, scene and catalog pieces. Compare temporarily shows the last look without saving. One tap replaces exclusive quest gear. When wearing both glasses and scarf, choose which one a quest item should replace. Undo reverses the whole swap.
 
 On iOS and Android, device-only SecureStore keeps each accountâ€™s latest Wardrobe edit through an app restart. Wardrobe syncs the restored choice when online and clears the draft after the saved profile matches. The creator keeps its unfinished setup in a separate draft until the player confirms the traveler. Signing out clears both drafts for that account. Browser playtests keep drafts for the current page session.
 
