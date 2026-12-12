@@ -2,21 +2,20 @@ import { Pressable, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { useAppTheme } from "../../shared/ui";
 import type { AvatarItem } from "./avatar-item-catalog";
-import { AvatarNosePreview } from "./avatar-feature-preview";
+import { AvatarFeaturePreview } from "./avatar-feature-preview";
 import { AvatarFigure } from "./avatar-figure";
 import {
   encodeAvatar,
   eyeColors,
+  hairStyles,
+  avatarItemsById,
   frontPose,
   type AvatarLook,
 } from "./avatar-look";
 import { AvatarSprite } from "./avatar-sprite";
 import { AvatarGlasses } from "./avatar-glasses";
 import { fittedGear, fittedScarf } from "./avatar-fit";
-import {
-  AvatarShapePreview,
-  type AvatarOutlineFocus,
-} from "./avatar-shape-preview";
+import { AvatarShapePreview } from "./avatar-shape-preview";
 
 type FeatureChoice = {
   name: string;
@@ -33,7 +32,7 @@ export function AvatarFeatureTiles({
   compact = focus === "iris",
 }: Readonly<{
   title: string;
-  focus: AvatarOutlineFocus | "iris" | "nose" | "portrait";
+  focus: "body" | "eyes" | "jaw" | "iris" | "nose" | "portrait";
   choices: readonly FeatureChoice[];
   compact?: boolean;
 }>) {
@@ -95,10 +94,26 @@ export function AvatarFeatureTiles({
                   size={76}
                 />
               </View>
-            ) : focus === "nose" ? (
-              <AvatarNosePreview look={look} />
+            ) : focus === "nose" || focus === "eyes" ? (
+              <AvatarFeaturePreview look={look} focus={focus} />
+            ) : focus === "jaw" ? (
+              <View pointerEvents="none" aria-hidden>
+                <AvatarFigure
+                  code={encodeAvatar({
+                    ...look,
+                    accessory: 0,
+                    extra: 0,
+                    hairStyle: hairStyles.length - 1,
+                    itemIds: look.itemIds?.filter(
+                      (id) => avatarItemsById.get(id)?.slot === "nose",
+                    ),
+                  })}
+                  jawCloseUp
+                  size={60}
+                />
+              </View>
             ) : (
-              <AvatarShapePreview look={look} focus={focus} />
+              <AvatarShapePreview look={look} />
             )}
             <Text
               style={[

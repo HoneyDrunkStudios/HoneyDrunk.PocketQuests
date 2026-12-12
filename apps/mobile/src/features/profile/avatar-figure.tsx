@@ -111,6 +111,7 @@ export function AvatarFigure({
   code,
   portrait = false,
   creatorCloseUp = false,
+  jawCloseUp = false,
   garmentFocus,
   size = 300,
   pose = "relaxed",
@@ -119,6 +120,7 @@ export function AvatarFigure({
   code?: string | null;
   portrait?: boolean;
   creatorCloseUp?: boolean;
+  jawCloseUp?: boolean;
   garmentFocus?: "Trousers" | "Boots";
   size?: number;
   pose?: "neutral" | "relaxed";
@@ -179,8 +181,10 @@ export function AvatarFigure({
   const scale = fullAvatarScale(look.build);
   // Frame the real join with the adjoining garment. Keep the same rig scale
   // for every build so the cuff and sole stay in shot on petite travelers.
-  const frame =
-    garmentFocus === "Boots"
+  // The chin and its collar share the same crop in all three jaw tiles.
+  const frame = jawCloseUp
+    ? [164, 155, 72, 54]
+    : garmentFocus === "Boots"
       ? [45, 490, 310, 310]
       : garmentFocus === "Trousers"
         ? [48, 334, 304, 466]
@@ -190,13 +194,13 @@ export function AvatarFigure({
             ? avatarBadgeFrame
             : fullAvatarFrame;
   const width =
-    creatorCloseUp || garmentFocus
+    jawCloseUp || creatorCloseUp || garmentFocus
       ? size * (frame[2] / frame[3])
       : portrait
         ? size
         : size * 0.55;
   const transform =
-    !portrait && !creatorCloseUp && !garmentFocus && scale !== 1
+    !portrait && !creatorCloseUp && !jawCloseUp && !garmentFocus && scale !== 1
       ? `translate(${cranialCenterX} ${soleY}) scale(${scale}) translate(-${cranialCenterX} -${soleY})`
       : undefined;
   return (
@@ -211,8 +215,13 @@ export function AvatarFigure({
         height: size,
         alignItems: "center",
         overflow: "hidden",
-        borderRadius:
-          portrait && !creatorCloseUp ? size / 2 : creatorCloseUp ? 0 : 20,
+        borderRadius: jawCloseUp
+          ? 6
+          : portrait && !creatorCloseUp
+            ? size / 2
+            : creatorCloseUp
+              ? 0
+              : 20,
       }}
     >
       <Svg width={width} height={size} viewBox={frame.join(" ")}>

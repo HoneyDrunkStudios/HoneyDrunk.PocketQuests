@@ -41,7 +41,7 @@ The concept Trail tunic covers both body types, all four builds, and all three p
 
 In the development pairing playtest, players can preview Relaxed stance in Scene before earning it. The preview only changes the displayed pose. The equipped pose still follows the normal reward rule.
 
-Eye shape and jaw tiles use the same neutral diagrams in every pose. Eye color and skin tone use solid swatches. Nose tiles show a close-up of the selected face. Body type, build, and pose tiles use the Trail tunic silhouette as a common reference. Run `npm run avatar:outlines` after changing a body silhouette.
+Eye shape tiles use the current face, iris and pose. Jaw tiles show the selected nose, lower face and collar together. Hair and accessories are hidden in these tiles so the jaw stays visible. Eye color and skin tone use solid swatches. Nose tiles show a close-up of the selected face. Body type, build, and pose tiles use the Trail tunic silhouette as a common reference. Run `npm run avatar:outlines` after changing a body silhouette.
 
 Nose choices use the preset paint or a local rounded or slim material warp. Run `python scripts/compile-avatar-noses.py` and `python scripts/compile-matched-poses.py` after changing nose landmarks or the warp. The default art, all skin tones, and both angled and front head views share the same nose selection IDs.
 

@@ -1654,15 +1654,24 @@ test("pictured face choices and catalog accessories save as stable IDs", async (
     await view.tab("Face");
     const outline = (name) =>
       view.button(name)?.querySelector("svg path[d]")?.getAttribute("d");
-    const oval = (name) => view.button(name)?.querySelector("svg ellipse");
+    const sources = (name) =>
+      Array.from(view.button(name).querySelectorAll("svg image"), (node) =>
+        node.getAttribute("href"),
+      );
     const blue = () =>
       view.button("Eye color: Blue")?.querySelector("svg circle");
-    const openEye = oval("Eyes: More open")?.getAttribute("ry");
-    const squareJaw = outline("Jaw: Square");
-    assert.ok(openEye);
-    assert.notEqual(openEye, oval("Eyes: Narrower")?.getAttribute("ry"));
-    assert.ok(squareJaw);
-    assert.notEqual(squareJaw, outline("Jaw: Tapered"));
+    assert.ok(sources("Eyes: More open").includes("eyeballs-0-1.png"));
+    assert.ok(sources("Eyes: Narrower").includes("eyeballs-0-2.png"));
+    assert.ok(sources("Jaw: Square").includes("jaws-0-2.png"));
+    assert.ok(sources("Jaw: Tapered").includes("jaws-0-1.png"));
+    assert.ok(
+      sources("Jaw: Square").some((name) => name.startsWith("body-0-")),
+    );
+    assert.equal(
+      view.button("Jaw: Square").querySelector("svg").getAttribute("viewBox"),
+      "164 155 72 54",
+    );
+    assert.equal(sent.length, 0, "rendering options does not save a preview");
     assert.equal(blue()?.getAttribute("fill"), "#567DA4");
     assert.equal(
       view.button("Eye color: Blue")?.querySelector("svg image"),
@@ -1681,8 +1690,16 @@ test("pictured face choices and catalog accessories save as stable IDs", async (
     assert.equal(view.element.querySelector('[aria-label="Background"]'), null);
     await view.click("Front-facing");
     await view.tab("Face");
-    assert.equal(oval("Eyes: More open")?.getAttribute("ry"), openEye);
-    assert.equal(outline("Jaw: Square"), squareJaw);
+    assert.ok(
+      sources("Selected: Eyes: More open").includes("eyeballs-1-1.png"),
+    );
+    assert.ok(sources("Jaw: Square").includes("jaws-1-2.png"));
+    assert.ok(
+      sources("Jaw: Square").some((name) => name.includes("nose-rounded")),
+    );
+    assert.ok(
+      sources("Jaw: Square").some((name) => name.startsWith("body-2-")),
+    );
     assert.equal(blue()?.getAttribute("fill"), "#567DA4");
     await view.tab("Accessories");
     assert.equal(view.button("Trail sword"), undefined);
