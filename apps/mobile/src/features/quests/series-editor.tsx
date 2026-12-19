@@ -20,23 +20,26 @@ export function SeriesEditor({
 }) {
   const { styles } = useAppTheme();
   const { state, command, busy, pending } = useSession();
-  const [id] = useState(initial?.id ?? Crypto.randomUUID());
+  // The schedule as it was when the editor opened. Callers may pass a live
+  // value; comparing against that would hide every later change, ours included.
+  const [base] = useState(initial);
+  const [id] = useState(base?.id ?? Crypto.randomUUID());
   const [anchor, setAnchor] = useState(
-    initial
-      ? initial.anchor >= (state?.today ?? "")
-        ? initial.anchor
+    base
+      ? base.anchor >= (state?.today ?? "")
+        ? base.anchor
         : ""
       : (state?.today ?? ""),
   );
-  const [cadence, setCadence] = useState<Cadence>(initial?.cadence ?? "Days");
-  const [interval, setInterval] = useState(String(initial?.interval ?? 1));
-  const [time, setTime] = useState(initial?.plannedTime ?? "");
+  const [cadence, setCadence] = useState<Cadence>(base?.cadence ?? "Days");
+  const [interval, setInterval] = useState(String(base?.interval ?? 1));
+  const [time, setTime] = useState(base?.plannedTime ?? "");
   const [consent, setConsent] = useState(false);
   const saved = state?.schedule.series.find((s) => s.id === id);
   const loss = Math.floor(
     (quest.baseXp * (quest.penaltyPercent ?? 0) + 50) / 100,
   );
-  const stale = !!saved && saved.version !== (initial?.version ?? 0);
+  const stale = !!saved && saved.version !== (base?.version ?? 0);
   const validAnchor =
     /^\d{4}-\d{2}-\d{2}$/.test(anchor) &&
     Number.isFinite(Date.parse(anchor)) &&
@@ -115,11 +118,17 @@ export function SeriesEditor({
           />
         </>
       )}
+      {base?.autoAcceptPenalty && !consent && !stale && (
+        <Label>
+          This schedule accepts its penalty automatically. Saving turns
+          automatic acceptance off unless you opt in again above.
+        </Label>
+      )}
       {stale && (
         <Label>Schedule saved. Return to the board to review it.</Label>
       )}
       <Button
-        title={initial ? "Save future schedule" : "Start recurring deliveries"}
+        title={base ? "Save future schedule" : "Start recurring deliveries"}
         disabled={
           busy ||
           pending ||
@@ -139,7 +148,7 @@ export function SeriesEditor({
             cadence,
             interval: Number(interval),
             plannedTime: plannedTime || null,
-            expectedRevision: initial?.version ?? 0,
+            expectedRevision: base?.version ?? 0,
             confirmPenalty: consent,
             acceptedLoss: consent ? loss : undefined,
             acceptedQuest: consent ? quest : undefined,

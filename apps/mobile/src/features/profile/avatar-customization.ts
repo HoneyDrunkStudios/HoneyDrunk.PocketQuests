@@ -83,7 +83,8 @@ function rollSection(
         Math.max(0, Math.floor(random() * values.length)),
       )
     ];
-  // A second starter item is the exception: about one traveler in eight.
+  // A second starter item is the exception: with the accessory odds, about
+  // one traveler in eight ends up wearing two.
   const others = [1, 2].filter((value) => value + 3 !== candidate.accessory);
   const second =
     (random() - (1 - secondItemChance)) / secondItemChance;

@@ -168,8 +168,9 @@ async function mount(Component, props = {}) {
     async fill(label, value) {
       await act(async () => {
         const field = view.field(label);
+        // Multi-line fields render as a textarea.
         Object.getOwnPropertyDescriptor(
-          dom.window.HTMLInputElement.prototype,
+          Object.getPrototypeOf(field),
           "value",
         ).set.call(field, value);
         field.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -233,6 +234,65 @@ test("a saved custom quest can be edited and saved again without reloading it", 
   }
 });
 
+test("a save that is still waiting, or was turned down, never moves the editor ahead of the server", async () => {
+  reset();
+  session.state.definitions = [{ quest: custom, revision: 2, archived: false }];
+  const view = await mount(QuestEditor, {
+    initial: session.state.definitions[0],
+    onClose() {},
+  });
+  const save = () => view.button("Save custom quest");
+  try {
+    await view.fill("Quest title", "Practice scales");
+    await view.click("Save custom quest");
+    // The device shows its own unconfirmed copy as the next revision.
+    session.state.definitions = [
+      {
+        quest: sent[0].definition,
+        revision: 3,
+        archived: false,
+        pendingSave: true,
+      },
+    ];
+    await view.render();
+    assert.equal(!!view.button("Load saved revision"), false);
+    assert.equal(save().getAttribute("aria-disabled"), "true");
+    // The server turned it down: the saved quest is still revision 2.
+    session.state.definitions = [{ quest: custom, revision: 2, archived: false }];
+    await view.render();
+    assert.equal(view.field("Quest title").value, "Practice scales");
+    assert.notEqual(save().getAttribute("aria-disabled"), "true");
+    await view.click("Save custom quest");
+    assert.equal(sent[1].expectedRevision, 2);
+  } finally {
+    await view.close();
+  }
+  // A new quest whose first save was turned down still saves as new.
+  reset();
+  const fresh = await mount(QuestEditor, { onClose() {} });
+  try {
+    await fresh.fill("Quest title", "New quest");
+    await fresh.fill("Completion criterion", "Done once");
+    await fresh.click("Save custom quest");
+    assert.equal(sent[0].expectedRevision, 0);
+    session.state.definitions = [
+      {
+        quest: sent[0].definition,
+        revision: 1,
+        archived: false,
+        pendingSave: true,
+      },
+    ];
+    await fresh.render();
+    session.state.definitions = [];
+    await fresh.render();
+    await fresh.click("Save custom quest");
+    assert.equal(sent[1].expectedRevision, 0);
+  } finally {
+    await fresh.close();
+  }
+});
+
 test("a repeating plan waits for a readable time", async () => {
   reset();
   const view = await mount(SeriesEditor, { quest: custom, onClose() {} });
@@ -270,6 +330,21 @@ test("setting recurrence from a quest edits its running plan instead of adding a
       await view.click("Save future schedule");
       assert.equal(sent[0].seriesId, "running");
       assert.equal(sent[0].expectedRevision, 4);
+      // Once saved, the editor says so and will not write a second version.
+      session.state.schedule.series = [
+        { ...series, id: "stopped", stopped: true },
+        { ...series, version: 5 },
+      ];
+      await view.render();
+      assert.match(view.element.textContent, /Schedule saved/);
+      assert.equal(
+        view.button("Save future schedule").getAttribute("aria-disabled"),
+        "true",
+      );
+      session.state.schedule.series = [
+        { ...series, id: "stopped", stopped: true },
+        series,
+      ];
     } finally {
       await view.close();
     }
@@ -323,6 +398,28 @@ test("giving up asks first, says what it costs in plain words, and can be cancel
     assert.match(view.element.textContent, /takes 3 XP from Health/);
     await view.click("Give up and lose 3 XP");
     assert.equal(sent[0].acceptedLoss, 3);
+  } finally {
+    await view.close();
+  }
+});
+
+test("editing a schedule that accepts penalties automatically says saving turns that off", async () => {
+  reset();
+  const risky = { ...custom, penaltyPercent: 25 };
+  const view = await mount(SeriesEditor, {
+    quest: risky,
+    initial: { ...series, quest: risky, autoAcceptPenalty: true },
+    onClose() {},
+  });
+  try {
+    assert.match(view.element.textContent, /turns automatic acceptance off/);
+    await view.click(
+      "Opt in to automatically accepting 3 XP loss per occurrence",
+    );
+    assert.doesNotMatch(
+      view.element.textContent,
+      /turns automatic acceptance off/,
+    );
   } finally {
     await view.close();
   }

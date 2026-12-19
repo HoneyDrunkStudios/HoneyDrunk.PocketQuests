@@ -44,7 +44,7 @@ test("signed-out redirects name the sign-in screen", () => {
     const source = fs.readFileSync(file, "utf8");
     assert.doesNotMatch(
       source,
-      /<Redirect href="\/" \/>|: "\/"\}/,
+      /href="\/"|: "\/"\}|redirectTo="\/"|\.(replace|push|navigate)\("\/"\)/,
       path.relative(app, file) + " redirects signed-out visitors to Home",
     );
   }

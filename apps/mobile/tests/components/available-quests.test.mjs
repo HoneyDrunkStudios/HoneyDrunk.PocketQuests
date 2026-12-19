@@ -532,7 +532,9 @@ test("detail routes open active quests and reject invalid dates, missing quests 
     assert.match(view.element.textContent, /Quest unavailable/);
     canGoBack = false;
     await view.click("Back to available quests");
-    assert.deepEqual(navigation, ["/(tabs)/board"]);
+    assert.deepEqual(navigation, [
+      { pathname: "/(tabs)/board", params: { view: "Available" } },
+    ]);
     session.signedIn = false;
     await view.render();
     assert.ok(view.element.querySelector('[data-redirect="/sign-in"]'));

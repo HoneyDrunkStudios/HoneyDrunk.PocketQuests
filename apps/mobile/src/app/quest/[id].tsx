@@ -78,12 +78,19 @@ export default function QuestDetails() {
           .
         </Label>
       )}
-      {item.occurrence.lifecycle?.lockedLoss != null && (
+      {lost(state, id) != null ? (
         <Label>
-          {lost(state, id) == null
-            ? `Missing or giving up this quest takes ${item.occurrence.lifecycle.lockedLoss} XP from ${category ?? "its category"}, never below zero.`
-            : `This quest cost ${lost(state, id)} XP from ${category ?? "its category"}.`}
+          This quest cost {lost(state, id)} XP from {category ?? "its category"}.
         </Label>
+      ) : (
+        item.occurrence.lifecycle?.lockedLoss != null &&
+        (item.status === "Active" || item.status === "Frozen") && (
+          <Label>
+            Missing or giving up this quest takes{" "}
+            {item.occurrence.lifecycle.lockedLoss} XP from{" "}
+            {category ?? "its category"}, never below zero.
+          </Label>
+        )
       )}
       {item.status === "Frozen" && (
         <Button
@@ -200,7 +207,7 @@ export default function QuestDetails() {
       {(item.status === "Active" || item.status === "Frozen") && (
         <GiveUpQuest key={`give-up:${id}`} item={item} />
       )}
-      <Link href="/(tabs)" style={styles.text}>
+      <Link href="/(tabs)" push style={styles.text}>
         Back to Home
       </Link>
     </Page>

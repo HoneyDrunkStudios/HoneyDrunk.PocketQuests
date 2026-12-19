@@ -11,7 +11,12 @@ export default function AvailableQuestScreen() {
   const router = useRouter();
   const { state, catalog, signedIn, busy } = useSession();
   const back = () =>
-    router.canGoBack() ? router.back() : router.replace("/(tabs)/board");
+    router.canGoBack()
+      ? router.back()
+      : router.replace({
+          pathname: "/(tabs)/board",
+          params: { view: "Available" },
+        });
   if (!signedIn && !busy) return <Redirect href="/sign-in" />;
   if (busy && (!state || !catalog))
     return (

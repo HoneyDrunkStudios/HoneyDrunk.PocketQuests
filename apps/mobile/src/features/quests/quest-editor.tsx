@@ -100,7 +100,10 @@ function Allocations({
   );
 }
 const shareKey = (items: Share[]) =>
-  items.map((s) => `${s.id}:${s.basisPoints}`).join();
+  items
+    .map((s) => `${s.id}:${s.basisPoints}`)
+    .sort()
+    .join();
 /** True when two definitions ask for the same quest, ignoring server tidying. */
 function sameTerms(a: Quest, b: Quest) {
   return (
@@ -147,14 +150,12 @@ export function QuestEditor({
   const [sent, setSent] = useState<Quest | null>(null);
   if (!state || !catalog) return null;
   const current = state.definitions.find((d) => d.quest.id === draft.id);
-  // Our own save comes back as the next revision. Adopt it so a second edit
-  // can be saved; any other change still needs "Load saved revision".
-  if (
-    current &&
-    sent &&
-    current.revision !== revision &&
-    sameTerms(current.quest, sent)
-  ) {
+  const ours = !!current && !!sent && sameTerms(current.quest, sent);
+  // Our own save comes back as the next revision. Adopt it once the server
+  // has confirmed it, so a second edit can be saved. A copy that is still
+  // waiting may yet be turned down, and any other change still needs
+  // "Load saved revision".
+  if (current && ours && !current.pendingSave && current.revision !== revision) {
     setRevision(current.revision);
     setSent(null);
   }
@@ -185,7 +186,7 @@ export function QuestEditor({
           changes.
         </Label>
       )}
-      {current && current.revision !== revision && (
+      {current && current.revision !== revision && !ours && (
         <Button
           title="Load saved revision"
           onPress={() => {
