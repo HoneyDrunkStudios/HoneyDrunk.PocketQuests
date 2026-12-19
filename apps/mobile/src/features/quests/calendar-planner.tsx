@@ -168,8 +168,9 @@ export function CalendarPlanner() {
         </Text>
       )}
       <Label>
-        Planned times come first, then acceptance order. All statuses remain
-        visible; planned times do not change deadlines.
+        Planned times come first, then acceptance order. Each day keeps every
+        quest that was due on it; Unscheduled lists only quests still open.
+        Planned times do not change deadlines.
       </Label>
       {plan.days.some((day) => !canPlanCalendarDate(day.date, state.today)) && (
         <Label>

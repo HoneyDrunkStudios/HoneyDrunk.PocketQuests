@@ -75,9 +75,11 @@ export function CompletionCelebration({
       {feedback.unlocks.map((name) => (
         <Label key={name}>Unlocked · {name}</Label>
       ))}
+      <Button title="Keep adventuring" onPress={onDismiss} />
       {now < feedback.until && (
         <Button
           title="Undo recent completion"
+          secondary
           disabled={!canUndo}
           onPress={onUndo}
         />
@@ -85,7 +87,6 @@ export function CompletionCelebration({
       {now >= feedback.until && (
         <Label>Undo remains in quest details while eligible.</Label>
       )}
-      <Button title="Keep adventuring" secondary onPress={onDismiss} />
     </Card>
   );
 }

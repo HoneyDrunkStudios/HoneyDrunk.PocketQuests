@@ -377,6 +377,9 @@ test("details show actual reward pools and submit the reviewed plan without losi
     );
     assert.match(view.element.textContent, /Strength \+10 XP/);
     assert.match(view.element.textContent, /Finish one practice/);
+    const text = view.element.textContent;
+    assert.ok(text.indexOf("Plan before accepting") < text.indexOf("Start: Practice"));
+    assert.ok(text.indexOf("Start: Practice") < text.indexOf("Completion rewards"));
     assert.equal(
       view.field("Due date in MM/DD/YYYY format").value,
       "10/21/2026",
@@ -442,6 +445,36 @@ test("penalty consent is invalidated by changed terms, due dates and unscheduled
   }
 });
 
+test("Start waits for a readable due date and planned time and says what to fix", async () => {
+  reset();
+  const view = await mount(AvailableQuestScreen);
+  const disabled = () =>
+    view.button("Start: Practice").getAttribute("aria-disabled") === "true";
+  try {
+    assert.equal(disabled(), false);
+    await view.fill("Optional planned time HH:mm", "9am");
+    assert.equal(disabled(), true);
+    assert.match(view.element.textContent, /planned time from 00:00 to 23:59/);
+    await view.fill("Optional planned time HH:mm", " 09:00 ");
+    assert.equal(disabled(), false);
+    await view.fill("Due date in MM/DD/YYYY format", "12/3");
+    assert.equal(disabled(), true);
+    assert.match(view.element.textContent, /real due date in MM\/DD\/YYYY/);
+    await view.fill("Due date in MM/DD/YYYY format", "01/01/2020");
+    assert.equal(disabled(), true);
+    assert.match(view.element.textContent, /today or a future due date/);
+    // An unscheduled quest sends neither field, so stale text cannot block it.
+    await view.click("Leave unscheduled instead");
+    assert.equal(disabled(), false);
+    await view.click("Start: Practice");
+    assert.equal(sent[0].dueDate, null);
+    assert.equal(sent[0].plannedTime, null);
+    assert.equal(sent.length, 1);
+  } finally {
+    await view.close();
+  }
+});
+
 test("cold detail routes wait for both account and catalog restoration before resolving the quest", async () => {
   reset();
   const loaded = { ...session };
@@ -499,10 +532,12 @@ test("detail routes open active quests and reject invalid dates, missing quests 
     assert.match(view.element.textContent, /Quest unavailable/);
     canGoBack = false;
     await view.click("Back to available quests");
-    assert.deepEqual(navigation, ["/(tabs)/board"]);
+    assert.deepEqual(navigation, [
+      { pathname: "/(tabs)/board", params: { view: "Available" } },
+    ]);
     session.signedIn = false;
     await view.render();
-    assert.ok(view.element.querySelector('[data-redirect="/"]'));
+    assert.ok(view.element.querySelector('[data-redirect="/sign-in"]'));
     assert.equal(sent.length, 0);
   } finally {
     await view.close();

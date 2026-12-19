@@ -11,7 +11,9 @@ export default function Room() {
       bottomInset={insets.bottom}
       recovery={<SessionRecovery />}
       onEditTraveler={() => router.push("/avatar")}
-      onFindQuests={() => router.push("/(tabs)/board")}
+      onFindQuests={() =>
+        router.push({ pathname: "/(tabs)/board", params: { view: "Available" } })
+      }
     />
   );
 }

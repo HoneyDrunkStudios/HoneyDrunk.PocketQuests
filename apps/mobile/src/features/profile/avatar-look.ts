@@ -336,6 +336,45 @@ export function facesForBody(bodyType: number): readonly number[] {
   return bodyFaces[bodyType === 1 ? 1 : 0];
 }
 
+/** Repeatable rolls for tests and shareable looks (mulberry32). */
+export function seededRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Everyday colours come up three times as often as Silver, Plum and Teal.
+const hairRollWeights = [3, 3, 3, 1, 3, 3, 1, 1];
+const channels = (hex: string) =>
+  [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+const colourDistance = (a: string, b: string) => {
+  const other = channels(b);
+  return Math.hypot(...channels(a).map((value, i) => value - other[i]));
+};
+/** Hair colours that stay readable against a skin tone when rolled. */
+export function rollableHairColors(skin: number): number[] {
+  return hairColors.flatMap((colour, index) =>
+    colourDistance(colour, skinTones[skin]) >= 32 ? [index] : [],
+  );
+}
+/** One weighted hair colour for a skin tone; `roll` is a value from 0 to 1. */
+export function rollHairColor(skin: number, roll: number): number {
+  const options = rollableHairColors(skin);
+  const total = options.reduce((sum, index) => sum + hairRollWeights[index], 0);
+  let remaining = Math.min(Math.max(roll, 0), 0.999999) * total;
+  for (const index of options) {
+    remaining -= hairRollWeights[index];
+    if (remaining < 0) return index;
+  }
+  return options.at(-1) ?? 0;
+}
+/** Share of rolled travelers that wear something in the accessory slot. */
+const accessoryChance = 0.4;
+
 /** A local preview only; randomness never grants or saves an entitlement. */
 export function randomAvatar(
   rewards: State["entitlements"],
@@ -349,15 +388,25 @@ export function randomAvatar(
       .filter(({ item }) => availableCosmetic(item.rewardId, rewards))
       .map(({ index }) => index);
   const clothing = owned(outfits);
-  const extras = owned(accessories);
+  const extras = owned(accessories).filter((index) => index !== 0);
   const bodyType = pick(bodyTypeNames.length);
   const faces = facesForBody(bodyType);
+  const skin = pick(skinTones.length);
+  const hairColor = rollHairColor(skin, random());
+  const hairStyle = pick(hairStyles.length);
+  const outfit = clothing[pick(clothing.length)];
+  // Most travelers go without; an accessory should feel like a choice.
+  const worn = (random() - (1 - accessoryChance)) / accessoryChance;
+  const accessory =
+    worn < 0 || !extras.length
+      ? 0
+      : extras[Math.min(extras.length - 1, Math.floor(worn * extras.length))];
   return encodeAvatar({
-    skin: pick(skinTones.length),
-    hairColor: pick(hairNames.length),
-    hairStyle: pick(hairStyles.length),
-    outfit: clothing[pick(clothing.length)],
-    accessory: extras[pick(extras.length)],
+    skin,
+    hairColor,
+    hairStyle,
+    outfit,
+    accessory,
     face: faces[pick(faces.length)],
     eyeShape: pick(eyeShapes.length),
     jaw: pick(jawShapes.length),

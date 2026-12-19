@@ -11,6 +11,7 @@ import {
   type AcceptancePlan,
 } from "./quest-acceptance-plan";
 import { QuestEditor } from "./quest-editor";
+import { planInputError } from "./quest-plan";
 import { SeriesEditor } from "./series-editor";
 
 export function AvailableQuestDetails({
@@ -40,6 +41,14 @@ export function AvailableQuestDetails({
     (item) => item.quest.id === quest.id,
   );
   const locked = !state || !eligible(quest, state);
+  const today = state?.today ?? "";
+  const dueDate = plan.date || today;
+  const plannedTime = plan.time.trim();
+  // The same rules as the plan editor: a rejected Start would otherwise sit in
+  // the recovery list and hold back every later change.
+  const planError = plan.unscheduled
+    ? null
+    : planInputError(dueDate, plannedTime, today);
   if (mode === "edit" && definition)
     return (
       <QuestEditor
@@ -52,13 +61,15 @@ export function AvailableQuestDetails({
     return (
       <SeriesEditor
         quest={quest}
+        initial={state?.schedule.series.find(
+          (s) => s.quest.id === quest.id && !s.stopped,
+        )}
         closeLabel="Back to quest details"
         onClose={() => setMode(null)}
       />
     );
   return (
-    <View style={{ gap: 20 }}>
-      <Button title="Back to available quests" secondary onPress={onBack} />
+    <View style={{ gap: 12 }}>
       <Text style={styles.muted}>
         {catalog?.categories.find((item) => item.id === quest.categoryId)?.name}
       </Text>
@@ -66,7 +77,7 @@ export function AvailableQuestDetails({
         {quest.title}
       </Text>
       <Label>
-        Available to pick up · Rank {quest.rank} · {quest.effort}
+        Available to pick up · Rank {quest.rank} · {quest.effort} · {quest.baseXp} XP
       </Label>
       <Card>
         <Text accessibilityRole="header" style={styles.subtitle}>
@@ -75,19 +86,10 @@ export function AvailableQuestDetails({
         <Label>{quest.criterion}</Label>
         {quest.description ? <Label>{quest.description}</Label> : null}
       </Card>
-      <Card>
-        <Text accessibilityRole="header" style={styles.subtitle}>
-          Completion rewards
-        </Text>
-        <QuestRewards quest={quest} catalog={catalog} state={state} />
-        <Label>
-          Separate progress pools, not extra overall XP. Rewards are confirmed
-          after completion.
-        </Label>
-      </Card>
       <QuestAcceptancePlan
         plan={plan}
-        today={state?.today ?? ""}
+        error={planError}
+        today={today}
         zone={state?.zone ?? ""}
         onChange={(next) => {
           if (next.date !== plan.date || next.unscheduled !== plan.unscheduled)
@@ -129,14 +131,15 @@ export function AvailableQuestDetails({
           busy ||
           pending ||
           locked ||
+          planError !== null ||
           (hasPenalty && (plan.unscheduled || !confirmed))
         }
         onPress={() =>
           void command({
             action: questActions.accept,
             questId: quest.id,
-            dueDate: plan.unscheduled ? null : plan.date || state?.today,
-            plannedTime: plan.unscheduled ? null : plan.time || null,
+            dueDate: plan.unscheduled ? null : dueDate,
+            plannedTime: plan.unscheduled ? null : plannedTime || null,
             confirmPenalty: confirmed,
             acceptedQuest: confirmed ? quest : undefined,
             acceptedLoss: confirmed ? loss : undefined,
@@ -148,6 +151,16 @@ export function AvailableQuestDetails({
         secondary
         onPress={() => setMode("recurrence")}
       />
+      <Card>
+        <Text accessibilityRole="header" style={styles.subtitle}>
+          Completion rewards
+        </Text>
+        <QuestRewards quest={quest} catalog={catalog} state={state} />
+        <Label>
+          Separate progress pools, not extra overall XP. Rewards are confirmed
+          after completion.
+        </Label>
+      </Card>
       {quest.isCustom && definition && (
         <>
           <Button
@@ -172,6 +185,7 @@ export function AvailableQuestDetails({
           />
         </>
       )}
+      <Button title="Back to available quests" secondary onPress={onBack} />
     </View>
   );
 }

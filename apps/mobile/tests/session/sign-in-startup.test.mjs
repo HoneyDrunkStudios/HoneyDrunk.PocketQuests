@@ -72,7 +72,7 @@ Module._load = function (name, ...rest) {
   return originalLoad.call(this, name, ...rest);
 };
 const { useProviderSetup } = require("../../src/session/use-provider-setup.ts");
-const Welcome = require("../../src/app/index.tsx").default;
+const Welcome = require("../../src/app/sign-in.tsx").default;
 const { ProviderSignIn } = require("../../src/session/provider-sign-in.tsx");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 function deferred() {

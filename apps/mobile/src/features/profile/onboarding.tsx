@@ -190,7 +190,7 @@ export function Onboarding({
             </Text>
           </View>
           <SessionRecovery compact />
-          {traveler.error && (
+          {!!traveler.error && (
             <>
               <Label>{traveler.error}</Label>
               <Button title="Retry traveler draft" onPress={traveler.retry} />
