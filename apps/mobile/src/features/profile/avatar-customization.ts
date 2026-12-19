@@ -10,6 +10,8 @@ import {
   poses,
   backdrops,
   randomAvatar,
+  rollableHairColors,
+  rollHairColor,
   type AvatarLook,
 } from "./avatar-look";
 
@@ -32,6 +34,9 @@ export const avatarSectionSlots = {
 } as const satisfies Record<string, readonly (keyof AvatarLook)[]>;
 export type AvatarSection = keyof typeof avatarSectionSlots;
 
+/** Share of rolled travelers that add glasses or a scarf as a second item. */
+const secondItemChance = 0.33;
+
 export const rollGroups = ["Body", "Face", "Hair", "Clothing", "Accessories"] as const;
 export type RollGroup = (typeof rollGroups)[number];
 
@@ -53,6 +58,21 @@ export function randomizeAvatarSection(
   kept: Partial<Record<keyof AvatarLook, boolean>>,
   random: () => number = Math.random,
 ) {
+  // A shuffle that lands on the same look reads as a dead button, so roll
+  // again. Sixteen tries is far more than any section with a choice needs.
+  let next = code;
+  for (let attempt = 0; attempt < 16 && next === code; attempt++)
+    next = rollSection(code, section, rewards, kept, random);
+  return next;
+}
+
+function rollSection(
+  code: string,
+  section: AvatarSection | "All",
+  rewards: State["entitlements"],
+  kept: Partial<Record<keyof AvatarLook, boolean>>,
+  random: () => number,
+) {
   const current = decodeAvatar(code);
   const candidate = decodeAvatar(randomAvatar(rewards, random));
   // Both extras are starter items. Randomization never grants reward gear.
@@ -63,9 +83,14 @@ export function randomizeAvatarSection(
         Math.max(0, Math.floor(random() * values.length)),
       )
     ];
-  candidate.extra = pick(
-    [0, 1, 2].filter((value) => !value || value + 3 !== candidate.accessory),
-  );
+  // A second starter item is the exception: about one traveler in eight.
+  const others = [1, 2].filter((value) => value + 3 !== candidate.accessory);
+  const second =
+    (random() - (1 - secondItemChance)) / secondItemChance;
+  candidate.extra =
+    second < 0
+      ? 0
+      : others[Math.min(others.length - 1, Math.floor(second * others.length))];
   candidate.scarfColor = Math.min(7, Math.max(0, Math.floor(random() * 8)));
   // Full rerolls intentionally preserve the player’s chosen scene.
   if (section === "Scene") {
@@ -96,6 +121,13 @@ export function randomizeAvatarSection(
       );
     if (!kept[slot] || !owned) current[slot] = candidate[slot];
   }
+  // The candidate's hair was chosen for the candidate's skin, not this one.
+  if (
+    (slots as readonly string[]).includes("hairColor") &&
+    !kept.hairColor &&
+    !rollableHairColors(current.skin).includes(current.hairColor)
+  )
+    current.hairColor = rollHairColor(current.skin, random());
   if (
     (section === "Face" || section === "Identity" || section === "All") &&
     !kept.face &&
