@@ -69,7 +69,8 @@ export function MonthCalendar({
         showsHorizontalScrollIndicator
         contentContainerStyle={{ flexGrow: 1 }}
       >
-        <View style={{ width: 336, flexShrink: 0 }}>
+        {/* Fills the card on any phone; scrolls only below seven 40dp cells. */}
+        <View style={{ width: "100%", minWidth: 280, flexShrink: 0 }}>
           <View style={{ flexDirection: "row" }}>
             {["S", "M", "T", "W", "T", "F", "S"].map((day, index) => (
               <Text

@@ -77,6 +77,7 @@ const file = path.join(
 );
 const result = JSON.stringify(fits, null, 2) + "\n";
 if (process.argv.includes("--check")) {
-  if (fs.readFileSync(file, "utf8") !== result)
+  // A Windows checkout stores CRLF; the content is what must match.
+  if (fs.readFileSync(file, "utf8").replaceAll("\r\n", "\n") !== result)
     throw Error("Rebuild trouser fits with npm run avatar:items");
 } else fs.writeFileSync(file, result);

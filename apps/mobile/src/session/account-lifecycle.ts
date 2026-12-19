@@ -238,7 +238,7 @@ export function createAccountLifecycle({
       !discard
     ) {
       setError(
-        "There are unsynced changes. Synchronize them, or choose Discard pending changes and sign out. Signing out clears this device's private cache.",
+        "Some changes have not saved yet. Wait for them to save, or choose Discard changes and sign out. Signing out clears this device's private cache.",
       );
       return;
     }

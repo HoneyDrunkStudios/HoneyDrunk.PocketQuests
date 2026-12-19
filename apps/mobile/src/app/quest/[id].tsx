@@ -1,24 +1,37 @@
 import { Page } from "../../session/session-page";
 import { questActions } from "../../features/quests/commands/quest-actions";
-import { useState } from "react";
 import { Link, Redirect, useLocalSearchParams } from "expo-router";
 import { Text } from "react-native";
 import { useSession } from "../../session/session";
 import { Button, Label, useAppTheme } from "../../shared/ui";
+import type { State } from "../../shared/contracts";
 import {
   QuestCompletionActions,
   QuestCompletionCriterion,
   QuestOccurrenceRewards,
 } from "../../features/quests/quest-detail-content";
 import { DefinitionManagement } from "../../features/quests/definition-management";
+import { GiveUpQuest } from "../../features/quests/give-up-quest";
 import { QuestPlanEditor } from "../../features/quests/quest-plan-editor";
+const lost = (state: State | null, id: string) =>
+  state?.penalties.find((p) => p.occurrenceId === id)?.actualLoss;
 export default function QuestDetails() {
   const { styles } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state, catalog, command, busy, pending, signedIn } = useSession();
-  const [confirmLoss, setConfirmLoss] = useState(false);
   const item = state?.occurrences.find((o) => o.occurrence.id === id);
-  if (!signedIn && !busy) return <Redirect href="/" />;
+  const category = catalog?.categories.find(
+    (c) => c.id === item?.occurrence.quest.categoryId,
+  )?.name;
+  const offerLoss = item
+    ? Math.floor(
+        (item.occurrence.quest.baseXp *
+          (item.occurrence.quest.penaltyPercent ?? 0) +
+          50) /
+          100,
+      )
+    : 0;
+  if (!signedIn && !busy) return <Redirect href="/sign-in" />;
   if (!state && busy)
     return (
       <Page>
@@ -36,13 +49,7 @@ export default function QuestDetails() {
     );
   return (
     <Page>
-      <Text style={styles.muted}>
-        {
-          catalog?.categories.find(
-            (category) => category.id === item.occurrence.quest.categoryId,
-          )?.name
-        }
-      </Text>
+      <Text style={styles.muted}>{category}</Text>
       <Text accessibilityRole="header" style={styles.title}>
         {item.occurrence.quest.title}
       </Text>
@@ -71,18 +78,23 @@ export default function QuestDetails() {
           .
         </Label>
       )}
-      {item.occurrence.lifecycle?.lockedLoss != null && (
+      {lost(state, id) != null ? (
         <Label>
-          Accepted category loss: {item.occurrence.lifecycle.lockedLoss} XP.
-          Actual assessed loss:{" "}
-          {state?.penalties.find((p) => p.occurrenceId === id)?.actualLoss ??
-            "not assessed"}
-          .
+          This quest cost {lost(state, id)} XP from {category ?? "its category"}.
         </Label>
+      ) : (
+        item.occurrence.lifecycle?.lockedLoss != null &&
+        (item.status === "Active" || item.status === "Frozen") && (
+          <Label>
+            Missing or giving up this quest takes{" "}
+            {item.occurrence.lifecycle.lockedLoss} XP from{" "}
+            {category ?? "its category"}, never below zero.
+          </Label>
+        )
       )}
       {item.status === "Frozen" && (
         <Button
-          title="Resume this commitment"
+          title="Resume this quest"
           disabled={busy || pending}
           onPress={() =>
             void command({
@@ -95,18 +107,12 @@ export default function QuestDetails() {
       {item.status === "Offered" && (
         <>
           <Label>
-            Unaccepted offer. Acceptance can incur up to{" "}
-            {Math.floor(
-              (item.occurrence.quest.baseXp *
-                (item.occurrence.quest.penaltyPercent ?? 0) +
-                50) /
-                100,
-            )}{" "}
-            category XP loss on miss/abandonment, with possible demotion and a
-            zero floor. No loss until accepted.
+            {offerLoss > 0
+              ? `This repeating quest is waiting for you. If you accept it and then miss it or give it up, you lose up to ${offerLoss} XP from ${category ?? "its category"}, never below zero. Nothing is lost unless you accept.`
+              : "This repeating quest is waiting for you."}
           </Label>
           <Button
-            title="Accept this offer and disclosed terms"
+            title="Accept this quest"
             disabled={busy || pending}
             onPress={() =>
               void command({
@@ -114,44 +120,7 @@ export default function QuestDetails() {
                 occurrenceId: id,
                 confirmPenalty: true,
                 acceptedQuest: item.occurrence.quest,
-                acceptedLoss: Math.floor(
-                  (item.occurrence.quest.baseXp *
-                    (item.occurrence.quest.penaltyPercent ?? 0) +
-                    50) /
-                    100,
-                ),
-              })
-            }
-          />
-        </>
-      )}
-      {(item.status === "Active" || item.status === "Frozen") && (
-        <>
-          <Label>
-            Abandonment earns nothing. It assesses the accepted loss of{" "}
-            {item.occurrence.lifecycle?.lockedLoss ?? 0} category XP once,
-            capped at current balance.
-          </Label>
-          <Button
-            title={
-              confirmLoss
-                ? "Abandonment confirmed"
-                : "Confirm abandonment terms"
-            }
-            secondary
-            onPress={() => setConfirmLoss(true)}
-          />
-          <Button
-            title="Abandon this occurrence"
-            disabled={busy || pending || !confirmLoss}
-            secondary
-            onPress={() =>
-              void command({
-                action: questActions.abandon,
-                occurrenceId: id,
-                confirmPenalty: confirmLoss,
-                acceptedLoss:
-                  item.occurrence.lifecycle?.lockedLoss ?? undefined,
+                acceptedLoss: offerLoss,
               })
             }
           />
@@ -171,10 +140,6 @@ export default function QuestDetails() {
           }
         />
       )}
-      <DefinitionManagement
-        key={item.occurrence.quest.id}
-        questId={item.occurrence.quest.id}
-      />
       <QuestPlanEditor key={id} item={item} />
       <Text accessibilityRole="header" style={styles.subtitle}>
         Linked goal and steps
@@ -197,7 +162,11 @@ export default function QuestDetails() {
       ) : (
         item.occurrence.quest.effort !== "Large" &&
         state?.occurrences
-          .filter((o) => o.occurrence.quest.effort === "Large")
+          .filter(
+            (o) =>
+              o.occurrence.quest.effort === "Large" &&
+              (o.status === "Active" || o.status === "Frozen"),
+          )
           .map((parent) => (
             <Button
               key={parent.occurrence.id}
@@ -228,9 +197,16 @@ export default function QuestDetails() {
           </Link>
         ))}
       <Label>
-        Steps and Large goals each need their own completion. A link never
-        grants XP or automatically completes a parent.
+        A step and its Large goal are finished separately. Linking them is only
+        a reminder: it gives no XP and never finishes the goal for you.
       </Label>
+      <DefinitionManagement
+        key={item.occurrence.quest.id}
+        questId={item.occurrence.quest.id}
+      />
+      {(item.status === "Active" || item.status === "Frozen") && (
+        <GiveUpQuest key={`give-up:${id}`} item={item} />
+      )}
       <Link href="/(tabs)" push style={styles.text}>
         Back to Home
       </Link>

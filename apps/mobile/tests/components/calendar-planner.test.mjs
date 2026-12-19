@@ -267,6 +267,43 @@ test("calendar day/week navigation keeps selected state and rejects impossible d
   }
 });
 
+test("Quests opens on what is in progress, and on Available when nothing is", async () => {
+  reset();
+  const selected = (view, name) =>
+    view.button(name).getAttribute("aria-selected") === "true";
+  let view = await mount(QuestBoard);
+  try {
+    assert.ok(selected(view, "Available"));
+  } finally {
+    await view.unmount();
+  }
+  state.occurrences = [
+    {
+      occurrence: {
+        id: "current",
+        dueDate: state.today,
+        acceptedAt: "2026-10-01T12:00:00Z",
+        plannedTime: null,
+        quest: { ...quest, title: "current" },
+      },
+      status: "Active",
+    },
+  ];
+  view = await mount(QuestBoard);
+  try {
+    assert.ok(selected(view, "Active"));
+  } finally {
+    await view.unmount();
+  }
+  // A link that names a view still wins.
+  view = await mount(QuestBoard, { initialView: "Available" });
+  try {
+    assert.ok(selected(view, "Available"));
+  } finally {
+    await view.unmount();
+  }
+});
+
 test("Active board separates planning from opt-in past history and retains Completed access", async () => {
   reset();
   state.occurrences = [
