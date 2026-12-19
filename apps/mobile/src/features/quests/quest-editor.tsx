@@ -102,7 +102,7 @@ function Allocations({
 const shareKey = (items: Share[]) =>
   items
     .map((s) => `${s.id}:${s.basisPoints}`)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .join();
 /** True when two definitions ask for the same quest, ignoring server tidying. */
 function sameTerms(a: Quest, b: Quest) {

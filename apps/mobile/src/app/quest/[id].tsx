@@ -15,6 +15,33 @@ import { GiveUpQuest } from "../../features/quests/give-up-quest";
 import { QuestPlanEditor } from "../../features/quests/quest-plan-editor";
 const lost = (state: State | null, id: string) =>
   state?.penalties.find((p) => p.occurrenceId === id)?.actualLoss;
+/** What the quest has cost, or what missing or giving it up would cost. */
+function PenaltyNote({
+  item,
+  loss,
+  category,
+}: Readonly<{
+  item: State["occurrences"][number];
+  loss: number | undefined;
+  category: string | undefined;
+}>) {
+  const from = category ?? "its category";
+  if (loss != null)
+    return (
+      <Label>
+        This quest cost {loss} XP from {from}.
+      </Label>
+    );
+  const locked = item.occurrence.lifecycle?.lockedLoss;
+  const open = item.status === "Active" || item.status === "Frozen";
+  if (locked == null || !open) return null;
+  return (
+    <Label>
+      Missing or giving up this quest takes {locked} XP from {from}, never
+      below zero.
+    </Label>
+  );
+}
 export default function QuestDetails() {
   const { styles } = useAppTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -78,20 +105,7 @@ export default function QuestDetails() {
           .
         </Label>
       )}
-      {lost(state, id) != null ? (
-        <Label>
-          This quest cost {lost(state, id)} XP from {category ?? "its category"}.
-        </Label>
-      ) : (
-        item.occurrence.lifecycle?.lockedLoss != null &&
-        (item.status === "Active" || item.status === "Frozen") && (
-          <Label>
-            Missing or giving up this quest takes{" "}
-            {item.occurrence.lifecycle.lockedLoss} XP from{" "}
-            {category ?? "its category"}, never below zero.
-          </Label>
-        )
-      )}
+      <PenaltyNote item={item} loss={lost(state, id)} category={category} />
       {item.status === "Frozen" && (
         <Button
           title="Resume this quest"

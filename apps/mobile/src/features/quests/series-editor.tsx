@@ -7,6 +7,11 @@ import type { Cadence, Quest, Series } from "../../shared/contracts";
 import { PlannedPreview } from "./planned-preview";
 import { useSession } from "../../session/session";
 import { Button, Input, Label, useAppTheme } from "../../shared/ui";
+/** A running schedule keeps its start unless that day has passed. */
+function startingAnchor(base: Series | undefined, today: string) {
+  if (!base) return today;
+  return base.anchor >= today ? base.anchor : "";
+}
 export function SeriesEditor({
   quest,
   initial,
@@ -25,11 +30,7 @@ export function SeriesEditor({
   const [base] = useState(initial);
   const [id] = useState(base?.id ?? Crypto.randomUUID());
   const [anchor, setAnchor] = useState(
-    base
-      ? base.anchor >= (state?.today ?? "")
-        ? base.anchor
-        : ""
-      : (state?.today ?? ""),
+    startingAnchor(base, state?.today ?? ""),
   );
   const [cadence, setCadence] = useState<Cadence>(base?.cadence ?? "Days");
   const [interval, setInterval] = useState(String(base?.interval ?? 1));

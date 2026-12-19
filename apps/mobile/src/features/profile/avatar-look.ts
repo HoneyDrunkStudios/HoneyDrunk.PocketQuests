@@ -350,7 +350,7 @@ export function seededRandom(seed: number): () => number {
 // Everyday colours come up three times as often as Silver, Plum and Teal.
 const hairRollWeights = [3, 3, 3, 1, 3, 3, 1, 1];
 const channels = (hex: string) =>
-  [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
 const colourDistance = (a: string, b: string) => {
   const other = channels(b);
   return Math.hypot(...channels(a).map((value, i) => value - other[i]));
@@ -370,7 +370,7 @@ export function rollHairColor(skin: number, roll: number): number {
     remaining -= hairRollWeights[index];
     if (remaining < 0) return index;
   }
-  return options[options.length - 1];
+  return options.at(-1) ?? 0;
 }
 /** Share of rolled travelers that wear something in the accessory slot. */
 const accessoryChance = 0.4;

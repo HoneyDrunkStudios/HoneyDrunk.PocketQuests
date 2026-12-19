@@ -66,6 +66,37 @@ export function randomizeAvatarSection(
   return next;
 }
 
+/** A second starter item for some travelers, never the one already worn. */
+function rollSecondItem(accessory: number, random: () => number) {
+  const others = [1, 2].filter((value) => value + 3 !== accessory);
+  const second = (random() - (1 - secondItemChance)) / secondItemChance;
+  if (second < 0) return 0;
+  return others[Math.min(others.length - 1, Math.floor(second * others.length))];
+}
+
+/** Whether the look's current piece in a slot is one the player may wear. */
+function wearsOwned(
+  slot: keyof AvatarLook,
+  look: AvatarLook,
+  rewards: State["entitlements"],
+) {
+  if (slot === "outfit")
+    return availableCosmetic(outfits[look.outfit].rewardId, rewards);
+  if (slot === "accessory")
+    return availableCosmetic(accessories[look.accessory].rewardId, rewards);
+  return true;
+}
+
+/** The same item cannot sit in both accessory slots; a kept slot wins. */
+function settleAccessoryClash(
+  look: AvatarLook,
+  kept: Partial<Record<keyof AvatarLook, boolean>>,
+) {
+  if (!look.extra || look.accessory !== look.extra + 3) return;
+  if (!kept.extra) look.extra = 0;
+  else if (!kept.accessory) look.accessory = 0;
+}
+
 function rollSection(
   code: string,
   section: AvatarSection | "All",
@@ -85,13 +116,7 @@ function rollSection(
     ];
   // A second starter item is the exception: with the accessory odds, about
   // one traveler in eight ends up wearing two.
-  const others = [1, 2].filter((value) => value + 3 !== candidate.accessory);
-  const second =
-    (random() - (1 - secondItemChance)) / secondItemChance;
-  candidate.extra =
-    second < 0
-      ? 0
-      : others[Math.min(others.length - 1, Math.floor(second * others.length))];
+  candidate.extra = rollSecondItem(candidate.accessory, random);
   candidate.scarfColor = Math.min(7, Math.max(0, Math.floor(random() * 8)));
   // Full rerolls intentionally preserve the player’s chosen scene.
   if (section === "Scene") {
@@ -111,17 +136,9 @@ function rollSection(
           ...avatarSectionSlots.Accessories,
         ]
       : avatarSectionSlots[section];
-  for (const slot of slots) {
-    let owned = true;
-    if (slot === "outfit")
-      owned = availableCosmetic(outfits[current.outfit].rewardId, rewards);
-    if (slot === "accessory")
-      owned = availableCosmetic(
-        accessories[current.accessory].rewardId,
-        rewards,
-      );
-    if (!kept[slot] || !owned) current[slot] = candidate[slot];
-  }
+  for (const slot of slots)
+    if (!kept[slot] || !wearsOwned(slot, current, rewards))
+      current[slot] = candidate[slot];
   // The candidate's hair was chosen for the candidate's skin, not this one.
   if (
     (slots as readonly string[]).includes("hairColor") &&
@@ -135,14 +152,8 @@ function rollSection(
     current.bodyType !== candidate.bodyType
   )
     current.face = pick(facesForBody(current.bodyType));
-  if (
-    (section === "All" || section === "Accessories") &&
-    current.extra &&
-    current.accessory === current.extra + 3
-  ) {
-    if (!kept.extra) current.extra = 0;
-    else if (!kept.accessory) current.accessory = 0;
-  }
+  if (section === "All" || section === "Accessories")
+    settleAccessoryClash(current, kept);
   return encodeAvatar(current);
 }
 
