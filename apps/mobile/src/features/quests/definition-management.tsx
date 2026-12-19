@@ -25,6 +25,9 @@ export function DefinitionManagement({ questId }: { questId: string }) {
     return (
       <SeriesEditor
         quest={definition.quest}
+        initial={state?.schedule.series.find(
+          (s) => s.quest.id === questId && !s.stopped,
+        )}
         closeLabel="Back to quest details"
         onClose={() => setMode(null)}
       />

@@ -197,7 +197,11 @@ export default function QuestDetails() {
       ) : (
         item.occurrence.quest.effort !== "Large" &&
         state?.occurrences
-          .filter((o) => o.occurrence.quest.effort === "Large")
+          .filter(
+            (o) =>
+              o.occurrence.quest.effort === "Large" &&
+              (o.status === "Active" || o.status === "Frozen"),
+          )
           .map((parent) => (
             <Button
               key={parent.occurrence.id}
@@ -231,7 +235,7 @@ export default function QuestDetails() {
         Steps and Large goals each need their own completion. A link never
         grants XP or automatically completes a parent.
       </Label>
-      <Link href="/(tabs)" push style={styles.text}>
+      <Link href="/(tabs)" style={styles.text}>
         Back to Home
       </Link>
     </Page>

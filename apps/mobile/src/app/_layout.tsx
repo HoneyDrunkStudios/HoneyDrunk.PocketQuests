@@ -90,8 +90,10 @@ function JournalStatusBar() {
 }
 function GlobalAppearanceNotice() {
   const path = usePathname();
-  // The two fixed editors show their status in the footer, outside the picker.
-  return path === "/wardrobe" || path === "/avatar" ? null : <AppearanceSaveNotice />;
+  // These screens show the same status themselves, next to their own controls.
+  return path === "/wardrobe" || path === "/avatar" || path === "/room" ? null : (
+    <AppearanceSaveNotice />
+  );
 }
 
 export default function Layout() {

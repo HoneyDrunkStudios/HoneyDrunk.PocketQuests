@@ -11,6 +11,7 @@ import {
   type AcceptancePlan,
 } from "./quest-acceptance-plan";
 import { QuestEditor } from "./quest-editor";
+import { planInputError } from "./quest-plan";
 import { SeriesEditor } from "./series-editor";
 
 export function AvailableQuestDetails({
@@ -40,6 +41,14 @@ export function AvailableQuestDetails({
     (item) => item.quest.id === quest.id,
   );
   const locked = !state || !eligible(quest, state);
+  const today = state?.today ?? "";
+  const dueDate = plan.date || today;
+  const plannedTime = plan.time.trim();
+  // The same rules as the plan editor: a rejected Start would otherwise sit in
+  // the recovery list and hold back every later change.
+  const planError = plan.unscheduled
+    ? null
+    : planInputError(dueDate, plannedTime, today);
   if (mode === "edit" && definition)
     return (
       <QuestEditor
@@ -52,6 +61,9 @@ export function AvailableQuestDetails({
     return (
       <SeriesEditor
         quest={quest}
+        initial={state?.schedule.series.find(
+          (s) => s.quest.id === quest.id && !s.stopped,
+        )}
         closeLabel="Back to quest details"
         onClose={() => setMode(null)}
       />
@@ -76,7 +88,8 @@ export function AvailableQuestDetails({
       </Card>
       <QuestAcceptancePlan
         plan={plan}
-        today={state?.today ?? ""}
+        error={planError}
+        today={today}
         zone={state?.zone ?? ""}
         onChange={(next) => {
           if (next.date !== plan.date || next.unscheduled !== plan.unscheduled)
@@ -118,14 +131,15 @@ export function AvailableQuestDetails({
           busy ||
           pending ||
           locked ||
+          planError !== null ||
           (hasPenalty && (plan.unscheduled || !confirmed))
         }
         onPress={() =>
           void command({
             action: questActions.accept,
             questId: quest.id,
-            dueDate: plan.unscheduled ? null : plan.date || state?.today,
-            plannedTime: plan.unscheduled ? null : plan.time || null,
+            dueDate: plan.unscheduled ? null : dueDate,
+            plannedTime: plan.unscheduled ? null : plannedTime || null,
             confirmPenalty: confirmed,
             acceptedQuest: confirmed ? quest : undefined,
             acceptedLoss: confirmed ? loss : undefined,

@@ -43,6 +43,9 @@ export function SeriesEditor({
     new Date(anchor).toISOString().slice(0, 10) === anchor &&
     !!state?.today &&
     anchor >= state.today;
+  const plannedTime = time.trim();
+  const validTime =
+    !plannedTime || /^([01]\d|2[0-3]):[0-5]\d$/.test(plannedTime);
   return (
     <View style={{ gap: 12 }}>
       <Text style={styles.subtitle}>Repeat: {quest.title}</Text>
@@ -83,6 +86,11 @@ export function SeriesEditor({
         accessibilityLabel="Recurring planned time HH:mm"
         placeholder="Optional time HH:mm"
         value={time}
+        error={
+          validTime
+            ? undefined
+            : "Enter a planned time from 00:00 to 23:59 in HH:mm format."
+        }
         onChangeText={setTime}
         style={styles.input}
       />
@@ -117,6 +125,7 @@ export function SeriesEditor({
           pending ||
           stale ||
           !validAnchor ||
+          !validTime ||
           !/^\d{1,3}$/.test(interval) ||
           Number(interval) < 1
         }
@@ -129,7 +138,7 @@ export function SeriesEditor({
             dueDate: anchor,
             cadence,
             interval: Number(interval),
-            plannedTime: time || null,
+            plannedTime: plannedTime || null,
             expectedRevision: initial?.version ?? 0,
             confirmPenalty: consent,
             acceptedLoss: consent ? loss : undefined,

@@ -8,6 +8,7 @@ import { Button, Label } from "../../shared/ui";
 import { AvailableQuests } from "./available-quests";
 import { Redirect } from "expo-router";
 import { activePlan } from "./active-plan";
+import { compareNewestCompletion } from "./calendar-plan";
 import type { Catalog, State } from "../../shared/contracts";
 import { QuestHistoryControls } from "./quest-history-controls";
 import { indexQuestHistory, questHistoryMatcher } from "./quest-history-search";
@@ -88,6 +89,7 @@ function QuestBoardContent({
     if (section === "Active") return ["Active", "Frozen"].includes(o.status);
     return o.status === "Offered";
   });
+  if (section === "Completed") items.sort(compareNewestCompletion);
   const offeredTitle =
     section === "Available" && items.length > 0
       ? "Recurring quest offers"

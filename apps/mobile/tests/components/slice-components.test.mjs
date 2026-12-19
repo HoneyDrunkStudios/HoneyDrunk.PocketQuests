@@ -347,10 +347,55 @@ test("focus timer begins as an optional input without a completion action", () =
 test("signed-out quest deep links reach sign-in and missing signed-in quests have a recovery route", () => {
   state = null;
   signedIn = false;
-  assert.match(render(QuestDetails), /data-redirect="\/"/);
+  assert.match(render(QuestDetails), /data-redirect="\/sign-in"/);
   signedIn = true;
   state = { occurrences: [] };
   assert.match(render(QuestDetails), /Back to quests/);
+});
+
+test("a step can only be linked to a Large goal that is still open", () => {
+  const quest = {
+    id: "step",
+    title: "Step",
+    criterion: "Done",
+    categoryId: "c01",
+    rank: "F",
+    effort: "Small",
+    baseXp: 10,
+    attributes: [],
+    skills: [],
+  };
+  const entry = (id, status, effort = "Large") => ({
+    occurrence: {
+      id,
+      quest: { ...quest, id, title: `Goal ${id}`, effort },
+      dueDate: null,
+      plannedTime: null,
+      parentId: null,
+      acceptedAt: "2026-10-03T12:00:00Z",
+      lifecycle: null,
+    },
+    status,
+    canUndo: false,
+    completion: null,
+  });
+  state = {
+    occurrences: [
+      { ...entry("o", "Active", "Small") },
+      entry("open", "Active"),
+      entry("frozen", "Frozen"),
+      entry("done", "Completed"),
+      entry("missed", "Missed"),
+      entry("offer", "Offered"),
+    ],
+    definitions: [],
+    penalties: [],
+    skills: [],
+  };
+  const html = render(QuestDetails);
+  assert.match(html, /Link to Goal open/);
+  assert.match(html, /Link to Goal frozen/);
+  assert.doesNotMatch(html, /Link to Goal (done|missed|offer)/);
 });
 
 test("custom definition controls stay accessible in active/frozen details and respect archive/pending state", () => {
