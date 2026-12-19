@@ -297,6 +297,7 @@ test("Home exposes compact character sections, a daily plan and no direct quest 
   assert.match(html, /Start the tour/);
   assert.match(html, /first adventure/);
   assert.match(html, /Quest ideas for today/);
+  assert.ok(html.indexOf("Quest ideas for today") < html.indexOf("Start the tour"));
   assert.match(html, /Friday, November 6, 2026/);
   assert.match(html, /See your progress/);
   assert.doesNotMatch(html, /role="button"[^>]*>Complete/);

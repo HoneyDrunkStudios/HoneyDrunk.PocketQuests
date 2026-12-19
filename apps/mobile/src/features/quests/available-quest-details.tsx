@@ -57,8 +57,7 @@ export function AvailableQuestDetails({
       />
     );
   return (
-    <View style={{ gap: 20 }}>
-      <Button title="Back to available quests" secondary onPress={onBack} />
+    <View style={{ gap: 12 }}>
       <Text style={styles.muted}>
         {catalog?.categories.find((item) => item.id === quest.categoryId)?.name}
       </Text>
@@ -66,7 +65,7 @@ export function AvailableQuestDetails({
         {quest.title}
       </Text>
       <Label>
-        Available to pick up · Rank {quest.rank} · {quest.effort}
+        Available to pick up · Rank {quest.rank} · {quest.effort} · {quest.baseXp} XP
       </Label>
       <Card>
         <Text accessibilityRole="header" style={styles.subtitle}>
@@ -74,16 +73,6 @@ export function AvailableQuestDetails({
         </Text>
         <Label>{quest.criterion}</Label>
         {quest.description ? <Label>{quest.description}</Label> : null}
-      </Card>
-      <Card>
-        <Text accessibilityRole="header" style={styles.subtitle}>
-          Completion rewards
-        </Text>
-        <QuestRewards quest={quest} catalog={catalog} state={state} />
-        <Label>
-          Separate progress pools, not extra overall XP. Rewards are confirmed
-          after completion.
-        </Label>
       </Card>
       <QuestAcceptancePlan
         plan={plan}
@@ -148,6 +137,16 @@ export function AvailableQuestDetails({
         secondary
         onPress={() => setMode("recurrence")}
       />
+      <Card>
+        <Text accessibilityRole="header" style={styles.subtitle}>
+          Completion rewards
+        </Text>
+        <QuestRewards quest={quest} catalog={catalog} state={state} />
+        <Label>
+          Separate progress pools, not extra overall XP. Rewards are confirmed
+          after completion.
+        </Label>
+      </Card>
       {quest.isCustom && definition && (
         <>
           <Button
@@ -172,6 +171,7 @@ export function AvailableQuestDetails({
           />
         </>
       )}
+      <Button title="Back to available quests" secondary onPress={onBack} />
     </View>
   );
 }

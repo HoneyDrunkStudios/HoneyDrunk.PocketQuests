@@ -39,7 +39,8 @@ export function CharacterHome() {
   const { state, catalog } = useAccountSnapshot();
   const { pending } = useSessionStatus();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const sceneHeight = Math.max(184, Math.min(360, Math.round(height * 0.36)));
   if (!state)
     return (
       <Page>
@@ -113,7 +114,7 @@ export function CharacterHome() {
           <View
             testID="traveler-scene"
             style={{
-              height: 360,
+              height: sceneHeight,
               marginHorizontal: -16,
               alignItems: "center",
               justifyContent: "center",
@@ -123,15 +124,22 @@ export function CharacterHome() {
             <TravelerBackdrop
               avatarCode={state.profile.avatarCode}
               width={Math.min(width, 780)}
-              height={360}
+              height={sceneHeight}
             />
             <CharacterPortrait
               avatarCode={state.profile.avatarCode}
               portraitId={state.profile.portraitId}
-              size={360}
+              size={sceneHeight}
               pose="relaxed"
             />
           </View>
+          <TodayQuests
+            compact
+            state={state}
+            catalog={catalog}
+            completedToday={recap?.days.at(-1)?.count ?? 0}
+            pending={pending}
+          />
           <View
             style={{
               width: "100%",
@@ -359,13 +367,6 @@ export function CharacterHome() {
             </Pressable>
           </Link>
         </View>
-        <TodayQuests
-          compact
-          state={state}
-          catalog={catalog}
-          completedToday={recap?.days.at(-1)?.count ?? 0}
-          pending={pending}
-        />
         <Link
           href="/(tabs)/profile"
           style={[

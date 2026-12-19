@@ -377,6 +377,9 @@ test("details show actual reward pools and submit the reviewed plan without losi
     );
     assert.match(view.element.textContent, /Strength \+10 XP/);
     assert.match(view.element.textContent, /Finish one practice/);
+    const text = view.element.textContent;
+    assert.ok(text.indexOf("Plan before accepting") < text.indexOf("Start: Practice"));
+    assert.ok(text.indexOf("Start: Practice") < text.indexOf("Completion rewards"));
     assert.equal(
       view.field("Due date in MM/DD/YYYY format").value,
       "10/21/2026",
