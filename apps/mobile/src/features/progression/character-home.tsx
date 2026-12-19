@@ -49,6 +49,8 @@ export function CharacterHome() {
     );
   if (!state.profile.onboardingComplete) return <Redirect href="/onboarding" />;
   const recap = activityRecap(state, 7);
+  // The tour invitation is for newcomers; Settings can replay it any time.
+  const newcomer = !state.occurrences.some((o) => o.status === "Completed");
   const progress = levelProgress(
     "overall",
     state.overallXp,
@@ -283,6 +285,7 @@ export function CharacterHome() {
             </Link>
           </View>
         </View>
+        {newcomer && (
         <View
           style={{
             minHeight: 124,
@@ -367,6 +370,7 @@ export function CharacterHome() {
             </Pressable>
           </Link>
         </View>
+        )}
         <Link
           href="/(tabs)/profile"
           style={[

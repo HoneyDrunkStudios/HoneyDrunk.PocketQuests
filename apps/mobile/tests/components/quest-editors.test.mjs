@@ -19,7 +19,13 @@ let session, sent, navigation, params, canGoBack;
 const load = Module._load;
 Module._load = function (name, ...rest) {
   if (name === "react-native") return nativeWeb;
-  if (name.endsWith("/session")) return { useSession: () => session };
+  if (name.endsWith("/session"))
+    return {
+      useSession: () => session,
+      useSessionActions: () => session,
+      useSessionStatus: () => session,
+      useAccountSnapshot: () => session,
+    };
   if (name.endsWith("/session-page"))
     return {
       Page: ({ children }) => React.createElement("main", null, children),
@@ -38,6 +44,7 @@ Module._load = function (name, ...rest) {
         replace: (href) => navigation.push(href),
         canGoBack: () => canGoBack,
       }),
+      Link: ({ children }) => React.createElement("a", null, children),
       Redirect: ({ href }) =>
         React.createElement("span", { "data-redirect": href }),
     };
@@ -70,6 +77,7 @@ const {
 const {
   DefinitionManagement,
 } = require("../../src/features/quests/definition-management.tsx");
+const QuestScreen = require("../../src/app/quest/[id].tsx").default;
 const basic = {
   id: "q",
   title: "Practice",
@@ -272,6 +280,49 @@ test("setting recurrence from a quest edits its running plan instead of adding a
     await view.click("Set recurrence: Practice");
     await view.click("Start recurring deliveries");
     assert.equal(sent.at(-1).seriesId, "new-series");
+  } finally {
+    await view.close();
+  }
+});
+
+test("giving up asks first, says what it costs in plain words, and can be cancelled", async () => {
+  reset();
+  params = { id: "o" };
+  const occurrence = (lifecycle) => ({
+    occurrence: {
+      id: "o",
+      quest: basic,
+      dueDate: null,
+      plannedTime: null,
+      parentId: null,
+      acceptedAt: "2026-10-03T12:00:00Z",
+      lifecycle,
+    },
+    status: "Active",
+    canUndo: false,
+    completion: null,
+  });
+  session.state.penalties = [];
+  session.state.occurrences = [occurrence(null)];
+  const view = await mount(QuestScreen);
+  try {
+    assert.doesNotMatch(view.element.textContent, /costs nothing/);
+    await view.click("Give up this quest");
+    assert.match(view.element.textContent, /earns nothing and costs nothing/);
+    await view.click("Keep this quest");
+    assert.equal(sent.length, 0);
+    await view.click("Give up this quest");
+    await view.click("Yes, give up");
+    assert.equal(sent[0].occurrenceId, "o");
+    assert.equal(sent[0].confirmPenalty, true);
+    assert.equal(sent[0].acceptedLoss, undefined);
+    sent = [];
+    session.state.occurrences = [occurrence({ lockedLoss: 3 })];
+    await view.render();
+    // The confirmation is still open, now showing the real cost.
+    assert.match(view.element.textContent, /takes 3 XP from Health/);
+    await view.click("Give up and lose 3 XP");
+    assert.equal(sent[0].acceptedLoss, 3);
   } finally {
     await view.close();
   }
