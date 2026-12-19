@@ -97,7 +97,7 @@ Module._load = function (name, ...rest) {
     })();
   return originalLoad.call(this, name, ...rest);
 };
-const Welcome = require("../../src/app/index.tsx").default;
+const Welcome = require("../../src/app/sign-in.tsx").default;
 
 test("development welcome bypasses provider setup and pairs through the normal session connect action", async () => {
   const element = document.createElement("div");

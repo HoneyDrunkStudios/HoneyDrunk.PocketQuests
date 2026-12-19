@@ -18,7 +18,7 @@ export default function QuestDetails() {
   const { state, catalog, command, busy, pending, signedIn } = useSession();
   const [confirmLoss, setConfirmLoss] = useState(false);
   const item = state?.occurrences.find((o) => o.occurrence.id === id);
-  if (!signedIn && !busy) return <Redirect href="/" />;
+  if (!signedIn && !busy) return <Redirect href="/sign-in" />;
   if (!state && busy)
     return (
       <Page>

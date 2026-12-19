@@ -12,7 +12,7 @@ export default function AvailableQuestScreen() {
   const { state, catalog, signedIn, busy } = useSession();
   const back = () =>
     router.canGoBack() ? router.back() : router.replace("/(tabs)/board");
-  if (!signedIn && !busy) return <Redirect href="/" />;
+  if (!signedIn && !busy) return <Redirect href="/sign-in" />;
   if (busy && (!state || !catalog))
     return (
       <Page>
