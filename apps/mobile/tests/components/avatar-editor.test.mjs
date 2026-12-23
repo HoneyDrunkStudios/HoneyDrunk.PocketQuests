@@ -1,3 +1,4 @@
+import { avatarDraftFixture } from "./avatar-draft-fixture.mjs";
 import "./artwork-fixture.mjs";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
@@ -18,9 +19,19 @@ const nativeWeb = require("react-native-web");
 const ts = require("typescript");
 mock.timers.enable({ apis: ["setTimeout"] });
 let session, sent;
+let playtest = false;
 const load = Module._load;
 Module._load = function (name, ...rest) {
   if (name === "react-native") return nativeWeb;
+  if (name === "../../config/client") {
+    const config = load.call(this, name, ...rest);
+    return {
+      ...config,
+      get developmentSignInEnabled() {
+        return playtest;
+      },
+    };
+  }
   if (name === "expo-crypto") return { randomUUID: () => "new-skill" };
   if (name.endsWith("/session")) {
     const read = () => session;
@@ -77,6 +88,7 @@ const {
 } = require("../../src/features/profile/avatar-look.ts");
 const {
   avatarSectionSlots,
+  keptTraits,
   randomizeAvatarSection,
   restoreAvatarSection,
 } = require("../../src/features/profile/avatar-customization.ts");
@@ -84,6 +96,7 @@ const {
 function reset() {
   sent = [];
   session = {
+    ...avatarDraftFixture(),
     signedIn: true,
     appearanceOwnerId: "traveler",
     busy: false,
@@ -128,7 +141,9 @@ async function mount(Component, props = {}) {
     },
     button(name) {
       return [
-        ...element.querySelectorAll('[role="button"], [role="radio"]'),
+        ...element.querySelectorAll(
+          '[role="button"], [role="radio"], [role="checkbox"]',
+        ),
         ...document.querySelectorAll(
           '[data-testid="room-options"] [role="button"], [data-testid="room-options"] [role="radio"]',
         ),
@@ -141,13 +156,8 @@ async function mount(Component, props = {}) {
       );
     },
     async tab(name) {
-      if (
-        ["Accessories", "Looks"].includes(name) &&
-        view.button("More editing options")
-      )
-        await act(async () => view.button("More editing options").click());
       name =
-        name === "Identity" ? "Body" : name === "Clothing" ? "Clothes" : name;
+        { Identity: "Body", Clothing: "Outfit", Looks: "Outfit" }[name] ?? name;
       const tab = [...element.querySelectorAll('[role="tab"]')].find(
         (node) => node.textContent === name,
       );
@@ -155,38 +165,36 @@ async function mount(Component, props = {}) {
       await act(async () => tab.click());
     },
     async click(name) {
+      name =
+        {
+          "Undo preview edit": "Undo",
+          "Redo preview edit": "Redo",
+          "Surprise me": "Randomize",
+          "Add linen scarf": "Linen scarf",
+          "Add round glasses": "Round glasses",
+        }[name] ?? name;
+      if (name === "Choose a starting look") return view.tab("Outfit");
       if (
-        /^(Keep |Randomize |Restore saved |Reset avatar preview|Surprise me|Undo preview|Redo preview|Compare saved|Return to preview)/.test(
-          name,
-        ) &&
-        view.button("More editing options")
+        name.startsWith("Change pose,") ||
+        name.startsWith("Change background,")
       )
-        await act(async () => view.button("More editing options").click());
-      // Existing editing scenarios navigate the same visible sections as a player.
-      if (name === "Choose a starting look") return view.tab("Looks");
+        return view.tab("Scene");
+      if (name.startsWith("Wear: ")) name = name.slice(6);
       if (!view.button(name)) {
         const section =
           hairNames.includes(name) || hairStyles.includes(name)
             ? "Hair"
-            : faceNames.includes(name) ||
-                buildNames.includes(name) ||
-                name.startsWith("Tone ")
-              ? "Identity"
-              : outfits.some((item) => name.endsWith(": " + item.name))
-                ? "Clothing"
-                : accessories.some((item) => name.endsWith(": " + item.name))
-                  ? "Accessories"
-                  : null;
+            : faceNames.includes(name) || name.startsWith("Tone ")
+              ? "Face"
+              : buildNames.includes(name) || ["Male", "Female"].includes(name)
+                ? "Body"
+                : outfits.some((item) => item.name === name)
+                  ? "Outfit"
+                  : accessories.some((item) => item.name === name)
+                    ? "Accessories"
+                    : null;
         if (section) await view.tab(section);
       }
-      if (
-        !view.button(name) &&
-        (faceNames.includes(name) ||
-          name === "Zoom in on face" ||
-          name === "Show full traveler") &&
-        view.button("More editing options")
-      )
-        await act(async () => view.button("More editing options").click());
       const button = view.button(name);
       assert.ok(button, name);
       await act(async () => button.click());
@@ -215,12 +223,14 @@ test("rapid look edits coalesce into one quiet automatic save", async () => {
     assert.equal(sent.length, 0);
     assert.match(view.element.textContent, /Changes save automatically/);
     assert.ok(view.element.querySelector("svg"));
-    await view.click("Reset avatar preview");
+    await view.click("Undo");
+    await view.click("Undo");
+    await view.click("Undo");
     assert.equal(view.button("Save avatar"), undefined);
     await view.click("Tone 6");
     await view.flush();
     assert.deepEqual(sent, [
-      { action: "save-avatar", avatarCode: "v1:5:0:0:0:0" },
+      { action: "save-avatar", avatarCode: "v2:5:0:0:0:0:1:0" },
     ]);
     session.state.profile.avatarCode = sent[0].avatarCode;
     await view.render();
@@ -254,7 +264,7 @@ test("only earned cosmetics are shown; revocation blocks an already edited draft
     await view.render();
     await view.click("Wear: Scholar’s coat");
     await view.flush();
-    assert.equal(sent[0].avatarCode, "v1:2:0:0:3:0");
+    assert.equal(sent[0].avatarCode, "v2:2:0:0:3:0:1:0");
   } finally {
     await view.close();
   }
@@ -287,7 +297,7 @@ test("failed saves preserve previews; pending and offline states prevent duplica
     await view.click("Silver");
     await view.flush();
     assert.equal(sent.length, 1);
-    assert.match(view.element.textContent, /Reconnect to save/);
+    assert.match(view.element.textContent, /Reconnect to sync/);
     session.offline = false;
     session.pending = true;
     await view.render();
@@ -296,7 +306,7 @@ test("failed saves preserve previews; pending and offline states prevent duplica
     session.command = async (input) => sent.push(input);
     await view.render();
     await view.flush();
-    assert.equal(sent[1].avatarCode, "v1:2:3:0:0:0");
+    assert.equal(sent[1].avatarCode, "v2:2:3:0:0:0:1:0");
   } finally {
     await view.close();
   }
@@ -342,6 +352,9 @@ test("versioned appearances round-trip every slot and all six cosmetic gates", (
     outfit: 3,
     accessory: 3,
     face: 0,
+    eyeShape: 0,
+    eyeColor: 6,
+    jaw: 0,
     build: 0,
     bodyType: 0,
     extra: 0,
@@ -381,6 +394,7 @@ test("expanded appearances validate every boundary and preserve legacy codes", (
     "v1:5:3:3:3:3",
     "v2:5:7:7:5:5:2:2",
     "v2:5:7:7:5:5:6:2",
+    "v8:200000300201125:00000",
   ])
     assert.equal(encodeAvatar(decodeAvatar(code)), code);
   for (const code of [
@@ -394,6 +408,7 @@ test("expanded appearances validate every boundary and preserve legacy codes", (
     "v2:0:0:0:0:0:0:0 ",
     "v2:0:0:0:0:0:0:0\n",
     "v1:0:0:0:0:0\n",
+    "v8:200000300201127:00000",
     null,
   ])
     assert.equal(encodeAvatar(decodeAvatar(code)), "v1:2:0:0:0:0");
@@ -401,7 +416,25 @@ test("expanded appearances validate every boundary and preserve legacy codes", (
 
 test("all starter presets are free and randomization respects current ownership", () => {
   assert.equal(starterLooks.length, 3);
-  assert.equal(decodeAvatar(randomAvatar([], () => 0.999)).face, 6);
+  const { facesForBody } = require("../../src/features/profile/avatar-look.ts");
+  for (const body of [0, 1]) {
+    const faces = facesForBody(body);
+    const rolled = faces.map((_, i) => {
+      let first = true;
+      const next = decodeAvatar(
+        randomAvatar([], () => {
+          if (first) {
+            first = false;
+            return body * 0.5 + 0.1;
+          }
+          return (i + 0.5) / faces.length;
+        }),
+      );
+      assert.equal(next.bodyType, body);
+      return next.face;
+    });
+    assert.deepEqual(rolled, faces);
+  }
   for (const preset of starterLooks) {
     assert.equal(encodeAvatar(decodeAvatar(preset.code)), preset.code);
     assert.equal(canWear(decodeAvatar(preset.code), []), true);
@@ -427,7 +460,7 @@ test("all starter presets are free and randomization respects current ownership"
   assert.equal(decodeAvatar(randomAvatar(rewards, () => 0.3)).outfit, 0);
 });
 
-test("new identities and gear save automatically; outfit presets preserve identity", async () => {
+test("outfit changes preserve identity and one accessory collection saves both worn items", async () => {
   reset();
   const view = await mount(AvatarEditor);
   try {
@@ -435,39 +468,35 @@ test("new identities and gear save automatically; outfit presets preserve identi
     await view.click("Full");
     await view.click("Braided");
     await view.click("Teal");
-    await view.click("Wear: City jacket");
-    await view.click("Wear: Round glasses");
-    assert.equal(sent.length, 0);
-    assert.ok(view.element.querySelector('image[href="faces.png"]'));
-    assert.ok(view.element.querySelector('image[href="hair-5.png"]'));
-    assert.ok(view.element.querySelector('image[href="outfit-5.png"]'));
-    assert.ok(
-      view.element.querySelector('image[href="accessories-starters.png"]'),
-    );
+    await view.click("City jacket");
+    await view.click("Round glasses");
+    await view.click("Linen scarf");
     await view.flush();
-    assert.deepEqual(sent, [
-      { action: "save-avatar", avatarCode: "v2:2:7:5:5:4:1:2" },
-    ]);
-    session.state.profile.avatarCode = sent[0].avatarCode;
-    await view.render();
-    await view.click("Choose a starting look");
-    await view.click("Trail tunic");
-    await view.tab("Identity");
-    assert.ok(view.element.querySelector('image[href="hair-5.png"]'));
-    assert.equal(view.element.querySelector('image[href="hair.png"]'), null);
-    await view.click("Reset avatar preview");
-    assert.ok(
-      view.element.querySelector('[aria-label="Selected: Face: Angular"]'),
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(
+      [
+        look.face,
+        look.build,
+        look.hairStyle,
+        look.hairColor,
+        look.outfit,
+        look.accessory,
+        look.extra,
+      ],
+      [1, 2, 5, 7, 5, 4, 2],
     );
-    assert.ok(
-      view.element.querySelector('[aria-label="Selected: Build: Full"]'),
+    await view.click("Trail tunic");
+    await view.flush();
+    assert.deepEqual(
+      { ...decodeAvatar(sent.at(-1).avatarCode), outfit: 5 },
+      look,
     );
     session.offline = true;
     await view.render();
-    await view.click("Surprise me");
+    await view.click("Randomize");
     await view.flush();
-    assert.equal(sent.length, 1);
-    assert.match(view.element.textContent, /Reconnect to save/);
+    assert.equal(sent.length, 2);
+    assert.match(view.element.textContent, /Reconnect to sync/);
   } finally {
     await view.close();
   }
@@ -479,21 +508,17 @@ test("wardrobe swaps independent kit parts while skin changes only palette", asy
   try {
     const image = (part) =>
       view.element.querySelector(`g[id$="-${part}"] image`);
-    const faceCrop = image("face").parentElement.getAttribute("transform");
+    const transform = (part) =>
+      image(part).parentElement.getAttribute("transform");
     const bodySource = image("body").getAttribute("href");
-    const skin = () =>
-      view.element
-        .querySelector('filter[id*="-skin-face-"] feColorMatrix')
-        .getAttribute("values");
-    const initial = skin();
+    const beforeSkin = transform("face");
     await view.click("Tone 6");
-    assert.notEqual(skin(), initial);
-    assert.equal(
-      image("face").parentElement.getAttribute("transform"),
-      faceCrop,
-    );
+    assert.notEqual(transform("face"), beforeSkin);
+    assert.equal(view.element.querySelectorAll("filter").length, 0);
+    const faceCrop = transform("face");
+    const beforeHair = transform("hair-layer");
     await view.click("Long");
-    assert.equal(image("hair-layer").getAttribute("href"), "hair-2.png");
+    assert.notEqual(transform("hair-layer"), beforeHair);
     assert.equal(image("body").getAttribute("href"), bodySource);
     session.state.entitlements[1].earned = true;
     await view.render();
@@ -509,7 +534,7 @@ test("wardrobe swaps independent kit parts while skin changes only palette", asy
   }
 });
 
-test("multiple avatar previews keep independent color filters and clip references", async () => {
+test("multiple avatar previews keep independent clip references", async () => {
   reset();
   const view = await mount(() =>
     React.createElement(
@@ -527,28 +552,7 @@ test("multiple avatar previews keep independent color filters and clip reference
       (node) => node.id,
     );
     assert.equal(new Set(ids).size, ids.length);
-    const filters = [...view.element.querySelectorAll("filter")];
-    assert.equal(filters.length, 6);
-    for (const filter of filters) {
-      assert.equal(
-        filter.getAttribute("filterUnits"),
-        "objectBoundingBox",
-        "web filters must cover the atlas before its placement transform",
-      );
-      assert.equal(filter.getAttribute("x"), "-10%");
-      assert.equal(filter.getAttribute("y"), "-10%");
-      assert.equal(filter.getAttribute("width"), "120%");
-      assert.equal(filter.getAttribute("height"), "120%");
-    }
-    assert.equal(
-      view.element.querySelectorAll("svg svg").length,
-      0,
-      "native filters and clips must share a single SVG definition scope per avatar",
-    );
-    assert.notEqual(
-      filters[0].textContent + filters[0].innerHTML,
-      filters[1].textContent + filters[1].innerHTML,
-    );
+    assert.equal(view.element.querySelectorAll("filter, svg svg").length, 0);
     for (const node of view.element.querySelectorAll("[filter], [clip-path]")) {
       const ref = node.getAttribute("filter") ?? node.getAttribute("clip-path");
       assert.ok(ids.includes(ref.slice(5, -1)));
@@ -611,7 +615,7 @@ test("every outfit build and pose retains face and hair and contains its own nec
           await view.render();
           assert.equal(
             part("body").getAttribute("href"),
-            `outfit-${outfit}.png`,
+            outfit === 0 ? `fits-${pose}-0.png` : `outfit-${outfit}.png`,
           );
           assert.equal(
             part("face").parentElement.getAttribute("transform"),
@@ -684,47 +688,7 @@ test("changing face never refits or replaces the shared hairstyle", async () => 
   }
 });
 
-test("browser hair coloring preserves the palette's sRGB color values", async () => {
-  reset();
-  const view = await mount(AvatarFigure, { code: "v1:2:1:0:0:0" });
-  try {
-    assert.equal(
-      view.element
-        .querySelector("filter")
-        .getAttribute("color-interpolation-filters"),
-      "sRGB",
-    );
-  } finally {
-    await view.close();
-  }
-});
-
-test("every hair color preserves visible root-to-highlight contrast and transparency", () => {
-  const {
-    hairColorMatrix,
-  } = require("../../src/features/profile/avatar-art.ts");
-  for (let color = 0; color < hairNames.length; color++) {
-    const matrix = hairColorMatrix(color);
-    assert.equal(matrix.length, 20);
-    assert.ok(matrix.every(Number.isFinite));
-    const luminance = (gray) => {
-      const rgb = [0, 1, 2].map((row) =>
-        Math.min(
-          1,
-          Math.max(0, matrix[row * 5 + row] * gray + matrix[row * 5 + 4]),
-        ),
-      );
-      return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
-    };
-    assert.ok(
-      luminance(0.85) - luminance(0.15) > 0.3,
-      `${hairNames[color]} must retain painted strand detail rather than flatten it`,
-    );
-    assert.deepEqual(matrix.slice(15), [0, 0, 0, 1, 0]);
-  }
-});
-
-test("hair and scarf filters cover the canvas independently of transformed atlas bounds", async () => {
+test("the scarf filter covers the canvas independently of transformed atlas bounds", async () => {
   reset();
   const platform = nativeWeb.Platform.OS;
   nativeWeb.Platform.OS = "android";
@@ -736,7 +700,7 @@ test("hair and scarf filters cover the canvas independently of transformed atlas
   );
   try {
     const filters = [...view.element.querySelectorAll("filter")];
-    assert.equal(filters.length, 4);
+    assert.equal(filters.length, 1);
     for (const filter of filters) {
       assert.equal(filter.getAttribute("filterUnits"), "userSpaceOnUse");
       assert.equal(filter.getAttribute("x"), "-10%");
@@ -762,7 +726,42 @@ test("hair and scarf filters cover the canvas independently of transformed atlas
   }
 });
 
-test("Android swaps source artwork and invalidates palette definitions without nested SVG scopes", async () => {
+test("the neck follows the selected jaw and stays between both scarf folds", async () => {
+  const look = {
+    ...decodeAvatar("v1:2:0:0:0:0"),
+    accessory: 5,
+    bodyType: 1,
+    face: 2,
+    pose: 2,
+  };
+  const props = { code: encodeAvatar(look), creatorCloseUp: true };
+  const view = await mount(AvatarFigure, props);
+  try {
+    const body = () => view.element.querySelector('g[id$="-body"]');
+    const face = () => view.element.querySelector('g[id$="-face"]');
+    const clip = () => {
+      const id = /^url\(#(.+)\)$/.exec(body().getAttribute("clip-path"))[1];
+      return view.element.querySelector(`[id="${id}"] path`).getAttribute("d");
+    };
+    const original = clip();
+    props.code = encodeAvatar({ ...look, jaw: 1 });
+    await view.render();
+    assert.notEqual(clip(), original);
+    const folds = [...view.element.querySelectorAll("image")].filter((image) =>
+      image.getAttribute("href").includes("accessories-starters.png"),
+    );
+    assert.equal(folds.length, 3);
+    const following = dom.window.Node.DOCUMENT_POSITION_FOLLOWING;
+    assert.ok(folds[0].compareDocumentPosition(body()) & following);
+    assert.ok(folds[1].compareDocumentPosition(body()) & following);
+    assert.ok(body().compareDocumentPosition(folds[2]) & following);
+    assert.ok(folds[2].compareDocumentPosition(face()) & following);
+  } finally {
+    await view.close();
+  }
+});
+
+test("Android swaps baked hair and skin sprites without runtime color filters", async () => {
   reset();
   const platform = nativeWeb.Platform.OS;
   nativeWeb.Platform.OS = "android";
@@ -770,15 +769,11 @@ test("Android swaps source artwork and invalidates palette definitions without n
   const view = await mount(AvatarFigure, props);
   try {
     const hair = () => view.element.querySelector('g[id$="-hair-layer"] image');
-    const filter = hair().getAttribute("filter");
+    const initial = hair().parentElement.getAttribute("transform");
     props.code = "v2:5:3:4:1:4:2:1";
     await view.render();
-    assert.equal(hair().getAttribute("href"), "hair-4.png");
-    assert.notEqual(hair().getAttribute("filter"), filter);
-    assert.equal(
-      view.element.querySelector("filter").getAttribute("filterUnits"),
-      "userSpaceOnUse",
-    );
+    assert.notEqual(hair().parentElement.getAttribute("transform"), initial);
+    assert.equal(view.element.querySelectorAll("filter").length, 0);
     assert.equal(view.element.querySelectorAll("svg svg").length, 0);
     assert.deepEqual(sent, []);
   } finally {
@@ -787,158 +782,350 @@ test("Android swaps source artwork and invalidates palette definitions without n
   }
 });
 
-test("all four new faces save independently of skin, hair, build and free accessories", async () => {
+test("hair filters, rerolls and history keep the other piece and gear", async () => {
   reset();
+  const base = {
+    ...decodeAvatar("v2:2:1:1:0:0:0:0"),
+    itemIds: ["amber-hoops", "nose-slim", "trail-boots"],
+  };
+  session.state.profile.avatarCode = encodeAvatar(base);
   const view = await mount(AvatarEditor);
-  try {
-    await view.click("Tone 6");
-    await view.click("Teal");
-    await view.click("Curls");
-    await view.click("Full");
-    await view.click("Wear: Round glasses");
-    const hair = view.element
-      .querySelector('image[href="hair-1.png"]')
-      .parentElement.getAttribute("clip-path");
-    const faces = ["Gentle", "Defined", "Heart", "Oval"];
-    const transforms = [];
-    for (let i = 0; i < faces.length; i++) {
-      await view.click(faces[i]);
-      const atlas = "faces.png";
-      transforms.push(
-        view.element
-          .querySelector(`image[href="${atlas}"]`)
-          .parentElement.getAttribute("clip-path"),
-      );
-      assert.equal(
-        view.element
-          .querySelector('image[href="hair-1.png"]')
-          .parentElement.getAttribute("clip-path"),
-        hair,
-      );
-      await view.flush();
-      assert.equal(sent[i].avatarCode, `v2:5:7:1:0:4:${i + 3}:2`);
-      session.state.profile.avatarCode = sent[i].avatarCode;
-      await view.render();
-    }
-    assert.equal(new Set(transforms).size, 4);
-    await view.click("Choose a starting look");
-    await view.click("City jacket");
-    await view.tab("Identity");
-    assert.ok(
-      view.element.querySelector('[aria-label="Selected: Face: Oval"]'),
-    );
-    assert.equal(sent.length, 4);
-  } finally {
-    await view.close();
+  async function savedEdit(button) {
+    const before = sent.length;
+    await view.click(button);
+    await view.flush();
+    assert.equal(sent.length, before + 1);
+    session.state.profile.avatarCode = sent.at(-1).avatarCode;
+    await view.render();
+    return decodeAvatar(sent.at(-1).avatarCode);
   }
-});
-
-test("creator sections preserve edits; comparison is view-only and undo restores the preceding preview", async () => {
-  reset();
-  session.state.profile.avatarCode = "v1:2:0:0:0:0";
-  const view = await mount(AvatarEditor);
   try {
-    assert.equal(view.button("Silver"), undefined);
-    await view.click("Oval");
     await view.tab("Hair");
-    await view.click("Silver");
-    await view.click("Compare saved look");
-    assert.match(view.element.textContent, /Showing saved look/);
+    await view.click("Show hair style");
+    assert.equal(view.button("Selected: Hair color: Chestnut"), undefined);
     assert.equal(sent.length, 0);
-    await view.flush();
-    assert.equal(sent[0].avatarCode, "v2:2:3:0:0:0:6:0");
-    await view.click("Return to preview");
-    await view.click("Undo preview edit");
-    await view.tab("Identity");
-    assert.ok(
-      view.element.querySelector('[aria-label="Selected: Face: Oval"]'),
-    );
-    await view.flush();
-    assert.equal(sent[1].avatarCode, "v2:2:0:0:0:0:6:0");
-    await view.click("Undo preview edit");
-    assert.match(view.element.textContent, /Changes save automatically/);
-    assert.equal(view.button("Undo preview edit"), undefined);
-  } finally {
-    await view.close();
-  }
-});
-
-test("randomization keeps chosen traits but cannot keep a locked or revoked cosmetic", async () => {
-  reset();
-  const view = await mount(AvatarEditor);
-  const originalRandom = Math.random;
-  Math.random = () => 0.99;
-  try {
-    await view.click("Gentle");
-    await view.click("Keep face when randomizing");
+    const styled = await savedEdit("Shuffle hair style");
+    assert.notEqual(styled.hairStyle, base.hairStyle);
+    assert.deepEqual(styled, { ...base, hairStyle: styled.hairStyle });
+    await view.click("Show hair color");
+    const dyed = await savedEdit("Shuffle hair color");
+    assert.notEqual(dyed.hairColor, base.hairColor);
+    assert.deepEqual(dyed, { ...styled, hairColor: dyed.hairColor });
+    await view.click("Compare previous look");
+    assert.ok(view.button("Show hair color").textContent.includes(hairNames[dyed.hairColor]));
+    await view.click("Show current look");
+    assert.deepEqual(await savedEdit("Undo"), styled);
+    assert.deepEqual(await savedEdit("Redo"), dyed);
+    assert.deepEqual(await savedEdit("Restore starting hair color"), styled);
+    await view.click("Show hair style");
+    assert.deepEqual(await savedEdit("Restore starting hair style"), base);
+    await view.tab("Face");
     await view.tab("Hair");
-    await view.click("Curls");
-    await view.click("Keep hair style when randomizing");
-    session.state.entitlements[1].earned = true;
-    await view.render();
-    await view.click("Wear: Scholar’s coat");
-    await view.click("Keep clothing when randomizing");
-    session.state.entitlements[1].earned = false;
-    await view.render();
-    await view.click("Surprise me");
-    await view.flush();
-    const look = decodeAvatar(sent[0].avatarCode);
-    assert.equal(look.face, 3);
-    assert.equal(look.hairStyle, 1);
-    assert.equal(look.outfit, 5);
-    assert.equal(canWear(look, session.state.entitlements), true);
-    assert.equal(look.skin, 5);
-    session.state.entitlements[1].earned = true;
-    await view.render();
-    await view.click("Wear: Scholar’s coat");
-    session.state.entitlements[1].earned = false;
-    await view.render();
-    await view.click("Surprise me");
-    await view.flush();
-    assert.equal(
-      canWear(decodeAvatar(sent[1].avatarCode), session.state.entitlements),
-      true,
-    );
-    await view.click("Reset avatar preview");
-    assert.equal(view.button("Undo preview edit"), undefined);
+    assert.ok(view.button("Shuffle hair"));
   } finally {
-    Math.random = originalRandom;
     await view.close();
   }
 });
 
-test("save acknowledgement ends comparison when the preview becomes the saved appearance", async () => {
+test("shuffle and restore change only the focused face feature", async () => {
+  reset();
+  const base = {
+    ...decodeAvatar("v2:2:1:1:0:0:0:0"),
+    itemIds: ["amber-hoops", "nose-slim", "trail-boots"],
+  };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  async function acknowledge() {
+    const previous = sent.length;
+    await view.flush();
+    assert.equal(sent.length, previous + 1);
+    session.state.profile.avatarCode = sent.at(-1).avatarCode;
+    await view.render();
+  }
+  try {
+    await view.tab("Face");
+    await view.click("Tone 6");
+    await acknowledge();
+    const starting = decodeAvatar(sent.at(-1).avatarCode);
+    for (const [feature, keys] of [
+      ["jaw", ["jaw"]],
+      ["eyes", ["eyeShape", "eyeColor"]],
+      ["face shape", ["face"]],
+      ["nose", ["itemIds"]],
+      ["skin", ["skin"]],
+    ]) {
+      await view.click("Show " + feature);
+      if (feature === "skin") {
+        await view.click("Restore starting skin");
+        await acknowledge();
+        assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), base);
+      }
+      await view.click("Shuffle " + feature);
+      await acknowledge();
+      const rolled = decodeAvatar(sent.at(-1).avatarCode);
+      const before = feature === "skin" ? base : starting;
+      const expected = { ...before };
+      for (const key of keys) {
+        assert.notDeepEqual(rolled[key], before[key], feature);
+        expected[key] = rolled[key];
+      }
+      assert.deepEqual(rolled, expected);
+      assert.ok(rolled.itemIds.includes("amber-hoops"));
+      assert.ok(rolled.itemIds.includes("trail-boots"));
+      await view.click("Restore starting " + feature);
+      await acknowledge();
+      assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), before);
+    }
+  } finally {
+    await view.close();
+  }
+});
+
+test("face filters narrow the choices without saving or losing edits", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  const groups = () =>
+    [...view.element.querySelectorAll('[role="radiogroup"]')].map((group) =>
+      group.getAttribute("aria-label"),
+    );
+  try {
+    await view.tab("Face");
+    for (const [label, titles] of [
+      ["skin", ["Skin tone"]],
+      ["eyes", ["Eyes", "Eye color"]],
+      ["nose", ["Nose"]],
+      ["face shape", ["Face"]],
+      ["jaw", ["Jaw"]],
+    ]) {
+      await view.click("Show " + label);
+      assert.deepEqual(groups(), titles);
+    }
+    await view.flush();
+    assert.deepEqual(sent, []);
+    await view.click("Jaw: Square");
+    await view.click("Show eyes");
+    await view.click("Eyes: More open");
+    await view.click("Show all face features");
+    assert.equal(groups()[0], "Face presets");
+    assert.ok(view.button("Selected: Jaw: Square"));
+    assert.ok(view.button("Selected: Eyes: More open"));
+    await view.click("Show jaw");
+    await view.click("Undo");
+    assert.deepEqual(groups(), ["Jaw"]);
+    assert.ok(view.button("Selected: Jaw: Square"));
+    await view.tab("Hair");
+    await view.tab("Face");
+    assert.equal(groups()[0], "Face presets");
+    assert.ok(view.button("Eyes: More open"));
+  } finally {
+    await view.close();
+  }
+});
+
+test("face presets come first, keep the chosen body and hairstyle, and can be fine-tuned", async () => {
   reset();
   const view = await mount(AvatarEditor);
   try {
-    await view.click("Round");
-    await view.click("Compare saved look");
+    await view.click("Female");
+    await view.click("Full");
+    await view.click("Silver");
+    await view.tab("Face");
+    const groups = [...view.element.querySelectorAll('[role="radiogroup"]')];
+    assert.equal(groups[0].getAttribute("aria-label"), "Face presets");
+    assert.equal(groups[0].querySelectorAll('[role="radio"]').length, 4);
+    await view.click("Golden");
     await view.flush();
-    session.state.profile.avatarCode = sent[0].avatarCode;
-    await view.render();
-    assert.match(view.element.textContent, /Changes save automatically/);
-    assert.doesNotMatch(view.element.textContent, /Showing saved look/);
-    assert.equal(view.button("Return to preview"), undefined);
-    await view.click("Oval");
-    assert.match(view.element.textContent, /Changes save automatically/);
-    assert.ok(view.button("Compare saved look"));
+    const preset = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(
+      [
+        preset.bodyType,
+        preset.build,
+        preset.hairColor,
+        preset.face,
+        preset.skin,
+        preset.eyeShape,
+      ],
+      [1, 2, 3, 3, 2, 2],
+    );
+    assert.equal(view.button("Golden").getAttribute("aria-checked"), "true");
+    await view.click("Tone 6");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...preset,
+      skin: 5,
+    });
+    assert.equal(view.button("Golden").getAttribute("aria-checked"), "false");
   } finally {
     await view.close();
   }
 });
 
-test("onboarding Continue waits for the confirmed saved appearance", async () => {
+test("a saved legacy face survives opening Wardrobe, unrelated edits, and Undo of an explicit face change", async () => {
   reset();
+  const saved = "v1:2:0:0:0:0";
+  session.state.profile.avatarCode = saved;
+  const wardrobe = await mount(AvatarEditor, { equipmentOnly: true });
+  try {
+    await wardrobe.flush();
+    assert.deepEqual(sent, []);
+    await wardrobe.click("Field shirt");
+    await wardrobe.flush();
+    assert.deepEqual(decodeAvatar(sent[0].avatarCode), {
+      ...decodeAvatar(saved),
+      outfit: 4,
+    });
+    session.state.profile.avatarCode = sent[0].avatarCode;
+    await wardrobe.render();
+  } finally {
+    await wardrobe.close();
+  }
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Face");
+    assert.ok(view.button("Selected: Face: Soft"));
+    await view.click("Silver");
+    await view.click("Female");
+    await view.click("Male");
+    await view.flush();
+    assert.equal(decodeAvatar(sent.at(-1).avatarCode).face, 0);
+    await view.click("Oval");
+    await view.flush();
+    assert.equal(decodeAvatar(sent.at(-1).avatarCode).face, 6);
+    await view.click("Undo");
+    await view.flush();
+    assert.equal(decodeAvatar(sent.at(-1).avatarCode).face, 0);
+    assert.ok(view.button("Selected: Face: Soft"));
+  } finally {
+    await view.close();
+  }
+});
+
+test("face sets follow body type and remain independently editable", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Face");
+    assert.ok(view.button("Angular"));
+    assert.equal(view.button("Heart"), undefined);
+    await view.click("Oval");
+    await view.click("Female");
+    await view.tab("Face");
+    assert.ok(view.button("Selected: Face: Soft"));
+    assert.equal(view.button("Angular"), undefined);
+    await view.click("Heart");
+    await view.click("Silver");
+    await view.click("Full");
+    await view.flush();
+    let look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(
+      [look.bodyType, look.face, look.hairColor, look.build],
+      [1, 5, 3, 2],
+    );
+    await view.click("Male");
+    await view.flush();
+    look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(
+      [look.bodyType, look.face, look.hairColor, look.build],
+      [0, 1, 3, 2],
+    );
+  } finally {
+    await view.close();
+  }
+});
+
+test("creator exposes every category without advanced modes and Undo restores the previous edit", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  try {
+    assert.deepEqual(
+      [...view.element.querySelectorAll('[role="tab"]')].map(
+        (node) => node.textContent,
+      ),
+      ["Body", "Face", "Hair", "Outfit", "Accessories", "Scene"],
+    );
+    assert.doesNotMatch(
+      view.element.textContent,
+      /More editing options|Fewer options|Keep .*randomizing|Looks/,
+    );
+    await view.click("Oval");
+    await view.click("Silver");
+    await view.click("Undo");
+    await view.tab("Face");
+    assert.ok(view.button("Selected: Face: Oval"));
+    await view.flush();
+    assert.equal(sent.at(-1).avatarCode, "v2:2:0:0:0:0:6:0");
+  } finally {
+    await view.close();
+  }
+});
+
+test("one Randomize action respects ownership and the selected body face set", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  const {
+    facesForBody,
+  } = require("../../src/features/profile/avatar-creator-choices.ts");
+  try {
+    session.state.entitlements[1].earned = true;
+    await view.render();
+    await view.click("Scholar’s coat");
+    session.state.entitlements[1].earned = false;
+    await view.render();
+    await view.click("Randomize");
+    await view.flush();
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.ok(canWear(look, session.state.entitlements));
+    assert.ok(facesForBody(look.bodyType).includes(look.face));
+    assert.equal(
+      view.element.querySelectorAll('[role="button"][aria-label*="Keep"]')
+        .length,
+      0,
+    );
+  } finally {
+    await view.close();
+  }
+});
+
+test("save acknowledgement retains the same visible face and current controls", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  try {
+    await view.click("Oval");
+    await view.flush();
+    session.state.profile.avatarCode = sent.at(-1).avatarCode;
+    await view.render();
+    assert.ok(view.button("Selected: Face: Oval"));
+    assert.match(view.element.textContent, /Changes save automatically/);
+  } finally {
+    await view.close();
+  }
+});
+
+function GuidedAvatar({ onConfirm }) {
+  const [draft, onChange] = React.useState(null);
+  return React.createElement(AvatarEditor, {
+    setup: { draft, onChange, onConfirm },
+  });
+}
+
+test("onboarding keeps a look local until it is chosen and waits for confirmation", async () => {
+  reset();
+  session.state.profile.onboardingComplete = false;
   let continued = 0;
-  const view = await mount(AvatarEditor, {
-    onContinue: () => {
+  const view = await mount(GuidedAvatar, {
+    onConfirm: () => {
       continued++;
     },
   });
   try {
-    await view.click("Continue");
+    await view.click("Female");
+    await view.click("Next: Face");
+    await view.flush();
+    assert.deepEqual(sent, []);
+    await view.click("Use this traveler");
     await view.flush();
     assert.equal(sent.length, 1);
+    assert.equal(decodeAvatar(sent[0].avatarCode).bodyType, 1);
     assert.equal(continued, 0);
     session.state.profile.avatarCode = sent[0].avatarCode;
     await view.render();
@@ -953,21 +1140,20 @@ test("face zoom changes only the view and keeps the selected appearance", async 
   const view = await mount(AvatarEditor);
   try {
     await view.click("Oval");
-    await view.click("Zoom in on face");
     assert.equal(
       view.element
         .querySelector(
-          'svg[viewBox="0 -20 400 840"], svg[viewBox="128 64 144 164"]',
+          '[data-testid="creator-preview"] [data-testid="traveler-avatar"] svg',
         )
         .getAttribute("viewBox"),
-      "128 64 144 164",
+      "102 74 196 176",
     );
     assert.equal(sent.length, 0);
     await view.click("Show full traveler");
     assert.equal(
       view.element
         .querySelector(
-          'svg[viewBox="0 -20 400 840"], svg[viewBox="128 64 144 164"]',
+          '[data-testid="creator-preview"] [data-testid="traveler-avatar"] svg',
         )
         .getAttribute("viewBox"),
       "0 -20 400 840",
@@ -1031,74 +1217,43 @@ test("restoring a saved group keeps every other draft choice and both inputs unc
   assert.equal(draft, "v2:5:7:6:5:4:6:2");
 });
 
-test("redo restores the undone preview, while a new edit and reset clear the redo branch", async () => {
+test("Redo restores an undone choice and a new edit clears the redo branch", async () => {
   reset();
-  session.state.profile.avatarCode = "v1:2:0:0:0:0";
   const view = await mount(AvatarEditor);
   try {
     await view.click("Oval");
     await view.click("Silver");
-    await view.click("Undo preview edit");
-    assert.ok(view.button("Redo preview edit"));
-    await view.click("Compare saved look");
-    await view.click("Redo preview edit");
-    assert.doesNotMatch(view.element.textContent, /Showing saved look/);
-    assert.equal(view.button("Redo preview edit"), undefined);
+    await view.click("Undo");
+    await view.click("Redo");
     await view.flush();
-    assert.equal(sent[0].avatarCode, "v2:2:3:0:0:0:6:0");
-    await view.click("Undo preview edit");
-    await view.click("Copper");
-    assert.equal(view.button("Redo preview edit"), undefined);
-    await view.click("Undo preview edit");
-    assert.ok(view.button("Redo preview edit"));
-    await view.click("Reset avatar preview");
-    assert.equal(view.button("Redo preview edit"), undefined);
-    assert.equal(view.button("Undo preview edit"), undefined);
+    assert.equal(decodeAvatar(sent.at(-1).avatarCode).hairColor, 3);
+    await view.click("Undo");
+    await view.click("Teal");
+    assert.equal(view.button("Redo"), undefined);
   } finally {
     await view.close();
   }
 });
 
-test("focused styling previews offline, preserves identity, and restores only saved hair", async () => {
+test("offline edits stay visible and resume saving without changing body or room", async () => {
   reset();
-  session.state.profile.avatarCode = "v2:1:1:1:4:4:3:1";
   session.offline = true;
+  session.state.profile.avatarCode = "v6:200006000200:00000";
   const view = await mount(AvatarEditor);
-  const original = Math.random;
-  Math.random = () => 0.99;
   try {
-    await view.tab("Hair");
-    await view.click("Randomize hair only");
-    assert.ok(
-      view.element.querySelector('[aria-label="Selected: Hair color: Teal"]'),
-    );
-    await view.click("Oval");
-    await view.tab("Hair");
-    await view.click("Restore saved hair");
-    assert.ok(
-      view.element.querySelector(
-        '[aria-label="Selected: Hair color: Chestnut"]',
-      ),
-    );
-    await view.tab("Identity");
-    assert.ok(
-      view.element.querySelector('[aria-label="Selected: Face: Oval"]'),
-    );
-    assert.equal(view.button("Save avatar"), undefined);
-    assert.deepEqual(sent, []);
+    await view.click("Teal");
+    await view.flush();
+    assert.equal(sent.length, 0);
+    assert.ok(view.button("Selected: Hair color: Teal"));
     session.offline = false;
     await view.render();
     await view.flush();
-    assert.equal(sent[0].avatarCode, "v2:1:1:1:4:4:6:1");
-    session.state = null;
-    session.appearanceOwnerId = null;
-    await view.render();
-    reset();
-    await view.render();
-    assert.equal(view.button("Redo preview edit"), undefined);
-    assert.equal(view.button("Undo preview edit"), undefined);
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(
+      [look.face, look.bodyType, look.room, look.hairColor],
+      [6, 0, 0, 7],
+    );
   } finally {
-    Math.random = original;
     await view.close();
   }
 });
@@ -1118,36 +1273,32 @@ test("layered appearances retain legacy meanings and reject unsupported extra/co
     assert.equal(encodeAvatar(decodeAvatar(invalid)), "v1:2:0:0:0:0");
 });
 
-test("extra scarf/glasses and color compose with gear, coalesce into one save, and Undo retains each layer", async () => {
+test("accessories toggle in one list without replacing another item silently", async () => {
   reset();
-  session.state.profile.avatarCode = "v2:1:1:1:4:4:3:1";
+  session.state.profile.avatarCode = "v2:1:1:1:4:4:1:1";
+  session.state.entitlements[2].earned = true;
   const view = await mount(AvatarEditor);
   try {
     await view.tab("Accessories");
-    await view.click("Add linen scarf");
+    await view.click("Linen scarf");
     await view.click("Ocean");
-    assert.deepEqual(sent, []);
-    assert.equal(view.element.querySelectorAll("filter").length, 4);
     await view.flush();
-    const layered = decodeAvatar(sent[0].avatarCode);
-    assert.equal(layered.accessory, 4);
-    assert.equal(layered.extra, 2);
-    assert.equal(layered.scarfColor, 2);
-    await view.click("Undo preview edit");
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual([look.accessory, look.extra, look.scarfColor], [4, 2, 2]);
+    await view.click("Explorer’s satchel");
+    assert.ok(view.button("Replace Round glasses"));
+    assert.ok(view.button("Replace Linen scarf"));
+    await view.click("Cancel swap");
     await view.flush();
-    assert.equal(decodeAvatar(sent[1].avatarCode).extra, 2);
-    assert.equal(decodeAvatar(sent[1].avatarCode).scarfColor, 0);
-    session.state.entitlements[2].earned = true;
-    await view.render();
-    await view.click("Wear: Explorer’s satchel");
-    session.state.entitlements[2].earned = false;
-    await view.render();
-    assert.equal(view.button("Save avatar"), undefined);
-    session.state.entitlements[2].earned = true;
-    await view.render();
+    assert.equal(sent.length, 1);
+    await view.click("Explorer’s satchel");
+    await view.click("Replace Round glasses");
     await view.flush();
-    assert.equal(decodeAvatar(sent[2].avatarCode).accessory, 1);
-    assert.equal(decodeAvatar(sent[2].avatarCode).extra, 2);
+    const next = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual([next.accessory, next.extra, next.scarfColor], [1, 2, 2]);
+    await view.click("Remove accessories");
+    await view.flush();
+    assert.equal(decodeAvatar(sent.at(-1).avatarCode).accessory, 0);
   } finally {
     await view.close();
   }
@@ -1171,19 +1322,19 @@ test("kit pose 0 uses integrated anatomy in every outfit and build", async () =>
           view.element
             .querySelector('g[id$="-body"] image')
             .getAttribute("href"),
-          `outfit-${outfit}.png`,
+          outfit === 0 ? "fits-0-0.png" : `outfit-${outfit}.png`,
         );
         assert.equal(
           view.element
             .querySelector('g[id$="-face"] image')
             .getAttribute("href"),
-          "faces.png",
+          "faces-0.png",
         );
         assert.equal(
           view.element
             .querySelector('g[id$="-hair-layer"] image')
             .getAttribute("href"),
-          "hair-5.png",
+          "hair-0.png",
         );
         assert.equal(
           view.element.querySelectorAll('image[href^="hands-"]').length,
@@ -1279,19 +1430,19 @@ test("kit pose 1 uses integrated anatomy in every outfit and build", async () =>
           view.element
             .querySelector('g[id$="-body"] image')
             .getAttribute("href"),
-          `outfit-${outfit}.png`,
+          outfit === 0 ? "fits-1-0.png" : `outfit-${outfit}.png`,
         );
         assert.equal(
           view.element
             .querySelector('g[id$="-face"] image')
             .getAttribute("href"),
-          "faces.png",
+          "faces-0.png",
         );
         assert.equal(
           view.element
             .querySelector('g[id$="-hair-layer"] image')
             .getAttribute("href"),
-          "hair-5.png",
+          "hair-0.png",
         );
         assert.equal(
           view.element.querySelectorAll('image[href^="hands-"]').length,
@@ -1300,6 +1451,29 @@ test("kit pose 1 uses integrated anatomy in every outfit and build", async () =>
       }
     assert.deepEqual(sent, []);
   } finally {
+    await view.close();
+  }
+});
+
+test("the playtest previews the locked Trail tunic pose without equipping it", async () => {
+  reset();
+  playtest = true;
+  session.state.profile.avatarCode = "v2:2:0:0:0:0:1:0";
+  const view = await mount(AvatarEditor, { equipmentOnly: true });
+  try {
+    await view.click("Change pose, equipped: At ease");
+    const body = () =>
+      view.element.querySelector('g[id$="-body"] image').getAttribute("href");
+    assert.equal(body(), "fits-0-0.png");
+    await view.click("Preview Relaxed stance");
+    assert.equal(body(), "fits-1-0.png");
+    await view.flush();
+    assert.deepEqual(sent, []);
+    await view.click("Return to equipped pose");
+    assert.equal(body(), "fits-0-0.png");
+    assert.deepEqual(sent, []);
+  } finally {
+    playtest = false;
     await view.close();
   }
 });
@@ -1313,17 +1487,17 @@ test("Wardrobe equips the free front-facing pose and saves its registered layers
     await view.click("Front-facing");
     assert.equal(
       view.element.querySelector('g[id$="-body"] image').getAttribute("href"),
-      "front-male-balanced.png",
+      "fits-2-0.png",
     );
     assert.equal(
       view.element.querySelector('g[id$="-face"] image').getAttribute("href"),
-      "front-faces.png",
+      "faces-1.png",
     );
     assert.equal(
       view.element
         .querySelector('g[id$="-hair-layer"] image')
         .getAttribute("href"),
-      "front-hair.png",
+      "hair-1.png",
     );
     await view.flush();
     assert.deepEqual(sent, [
@@ -1336,7 +1510,7 @@ test("Wardrobe equips the free front-facing pose and saves its registered layers
 
 test("Female starts with Petite and body type can change independently of build", async () => {
   reset();
-  const view = await mount(AvatarEditor, { onContinue: () => {} });
+  const view = await mount(GuidedAvatar, { onConfirm: () => {} });
   try {
     await view.click("Female");
     assert.ok(view.button("Selected: Build: Petite"));
@@ -1345,6 +1519,7 @@ test("Female starts with Petite and body type can change independently of build"
     assert.ok(view.button("Selected: Build: Broad"));
     await view.click("Female");
     assert.ok(view.button("Selected: Build: Broad"));
+    await view.click("Use this traveler");
     await view.flush();
     assert.equal(decodeAvatar(sent.at(-1).avatarCode).bodyType, 1);
     assert.equal(decodeAvatar(sent.at(-1).avatarCode).build, 1);
@@ -1453,10 +1628,10 @@ test("room shows owned choices and quietly saves room and placements while prese
   }
 });
 
-test("resetting an avatar cannot discard a pending room change", async () => {
+test("avatar Undo cannot discard a pending room change", async () => {
   reset();
   session.state.profile = {
-    avatarCode: "v1:2:0:0:0:0",
+    avatarCode: "v2:2:0:0:0:0:1:0",
     onboardingComplete: true,
   };
   session.state.entitlements.push({ id: "PQ-RANK-E", earned: true });
@@ -1475,14 +1650,635 @@ test("resetting an avatar cannot discard a pending room change", async () => {
   try {
     await view.click("Change room");
     await view.click(roomStyles[1].name);
-    await view.click("Angular");
-    await view.click("Reset avatar preview");
+    await view.click("Oval");
+    await view.click("Undo");
     await view.flush();
-    assert.equal(sent.length, 1);
-    const saved = decodeAvatar(sent[0].avatarCode);
-    assert.equal(saved.face, 0);
-    assert.equal(saved.room, 1);
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    assert.equal(look.face, 1);
+    assert.equal(look.room, 1);
   } finally {
     await view.close();
+  }
+});
+
+test("baked skin tones leave the registered eye pixels alone", () => {
+  const { PNG } = require("pngjs");
+  const { readFileSync } = require("node:fs");
+  const {
+    faceSprite,
+  } = require("../../src/features/profile/avatar-materials.ts");
+  const {
+    glassesFit,
+  } = require("../../src/features/profile/avatar-glasses.tsx");
+  for (const pose of [0, 2]) {
+    const sheet = PNG.sync.read(
+      readFileSync(
+        new URL(
+          pose === 2
+            ? "../../assets/avatar/materials/faces-1.png"
+            : "../../assets/avatar/materials/faces-0.png",
+          import.meta.url,
+        ),
+      ),
+    );
+    for (let face = 0; face < 7; face++) {
+      const { left, right } = glassesFit(face, pose);
+      const sample = (tone, [px, py]) => {
+        const {
+          region: [sx, sy, sw, sh],
+          placement: [x, y, w, h],
+        } = faceSprite(face, pose, tone);
+        const pixel =
+          ((sy + Math.floor(((py - y) * sh) / h)) * sheet.width +
+            sx +
+            Math.floor(((px - x) * sw) / w)) *
+          4;
+        return [...sheet.data.subarray(pixel, pixel + 4)];
+      };
+      for (const eye of [left, right]) {
+        const original = sample(0, eye);
+        assert.ok(original[3] >= 248);
+        for (let tone = 1; tone < 6; tone++)
+          assert.deepEqual(sample(tone, eye), original);
+      }
+      const cheek = [left[0] + 2, left[1] + 12];
+      assert.ok(sample(0, cheek)[0] - sample(5, cheek)[0] > 55);
+      // Skin beside the pupil used to remain orange on the light palettes
+      // even though the pupil itself was correctly preserved.
+      if (face === 2 || (face === 6 && pose === 2)) {
+        const underEye = [left[0] + 4, left[1] + 4];
+        assert.ok(sample(0, underEye)[1] - sample(2, underEye)[1] > 20);
+      }
+    }
+  }
+});
+
+test("baked Honey blonde has gold in the roots as well as the highlights", () => {
+  const { PNG } = require("pngjs");
+  const { readFileSync } = require("node:fs");
+  const {
+    hairSprite,
+  } = require("../../src/features/profile/avatar-materials.ts");
+  for (const pose of [0, 2]) {
+    const sheet = PNG.sync.read(
+      readFileSync(
+        new URL(
+          pose === 2
+            ? "../../assets/avatar/materials/hair-1.png"
+            : "../../assets/avatar/materials/hair-0.png",
+          import.meta.url,
+        ),
+      ),
+    );
+    for (let style = 0; style < 7; style++) {
+      const [x, y, w, h] = hairSprite(style, pose, 2).region;
+      const reds = [];
+      for (let row = y; row < y + h; row++)
+        for (let col = x; col < x + w; col++) {
+          const i = (row * sheet.width + col) * 4;
+          if (sheet.data[i + 3] >= 220) reds.push(sheet.data[i]);
+        }
+      reds.sort((a, b) => a - b);
+      const root = reds[Math.floor(reds.length * 0.05)];
+      const light = reds[Math.floor(reds.length * 0.9)];
+      assert.ok(
+        root >= 140 && light - root > 40,
+        "roots should be gold with visible strand detail",
+      );
+    }
+  }
+});
+
+test("eye shape, iris color and jaw save independently across body and pose changes", async () => {
+  reset();
+  let continued = 0;
+  const view = await mount(GuidedAvatar, { onConfirm: () => continued++ });
+  try {
+    await view.tab("Face");
+    await view.click("More open");
+    await view.click("Square");
+    await view.click("Blue");
+    await view.click("Female");
+    await view.tab("Scene");
+    await view.click("Front-facing");
+    await view.tab("Face");
+    assert.ok(view.button("Selected: Eyes: More open"));
+    assert.ok(view.button("Selected: Eye color: Blue"));
+    assert.ok(view.button("Selected: Jaw: Square"));
+    await view.click("Narrower");
+    assert.ok(view.button("Selected: Jaw: Square"));
+    await view.click("Use this traveler");
+    await view.flush();
+    const [command] = sent;
+    const look = decodeAvatar(command.avatarCode);
+    assert.match(command.avatarCode, /^v8:/);
+    assert.deepEqual(
+      [look.bodyType, look.pose, look.eyeShape, look.jaw, look.eyeColor],
+      [1, 2, 2, 2, 5],
+    );
+    assert.equal(continued, 0);
+    session.state.profile.avatarCode = command.avatarCode;
+    await view.render();
+    assert.equal(continued, 1);
+    assert.equal(decodeAvatar("v6:200000300201:00000").jaw, 0);
+    assert.equal(decodeAvatar("v7:20000030020112:00000").eyeColor, 0);
+  } finally {
+    await view.close();
+  }
+});
+
+test("pictured face choices and catalog accessories save as stable IDs", async () => {
+  reset();
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Face");
+    const outline = (name) =>
+      view.button(name)?.querySelector("svg path[d]")?.getAttribute("d");
+    const sources = (name) =>
+      Array.from(view.button(name).querySelectorAll("svg image"), (node) =>
+        node.getAttribute("href"),
+      );
+    const blue = () =>
+      view.button("Eye color: Blue")?.querySelector("svg circle");
+    assert.ok(sources("Eyes: More open").includes("eyeballs-0-1.png"));
+    assert.ok(sources("Eyes: Narrower").includes("eyeballs-0-2.png"));
+    assert.ok(sources("Jaw: Square").includes("jaws-0-2.png"));
+    assert.ok(sources("Jaw: Tapered").includes("jaws-0-1.png"));
+    assert.ok(
+      sources("Jaw: Square").some((name) => name.startsWith("body-0-")),
+    );
+    assert.equal(
+      view.button("Jaw: Square").querySelector("svg").getAttribute("viewBox"),
+      "164 155 72 54",
+    );
+    assert.equal(sent.length, 0, "rendering options does not save a preview");
+    assert.equal(blue()?.getAttribute("fill"), "#567DA4");
+    assert.equal(
+      view.button("Eye color: Blue")?.querySelector("svg image"),
+      null,
+    );
+    assert.ok(view.button("Nose: Rounded")?.querySelector("svg image"));
+    await view.click("More open");
+    await view.click("Blue");
+    await view.click("Rounded");
+    await view.click("Female");
+    assert.ok(outline("Body type: Female"));
+    assert.notEqual(outline("Build: Broad"), outline("Build: Petite"));
+    await view.tab("Scene");
+    assert.ok(outline("Front-facing"));
+    assert.notEqual(outline("Front-facing"), outline("At ease"));
+    assert.equal(view.element.querySelector('[aria-label="Background"]'), null);
+    await view.click("Front-facing");
+    await view.tab("Face");
+    assert.ok(
+      sources("Selected: Eyes: More open").includes("eyeballs-1-1.png"),
+    );
+    assert.ok(sources("Jaw: Square").includes("jaws-1-2.png"));
+    assert.ok(
+      sources("Jaw: Square").some((name) => name.includes("nose-rounded")),
+    );
+    assert.ok(
+      sources("Jaw: Square").some((name) => name.startsWith("body-2-")),
+    );
+    assert.equal(blue()?.getAttribute("fill"), "#567DA4");
+    await view.tab("Accessories");
+    assert.equal(view.button("Trail sword"), undefined);
+    assert.ok(view.button("Round glasses")?.querySelector("svg circle"));
+    assert.ok(view.button("Linen scarf")?.querySelector("svg image"));
+    await view.click("Amber hoops");
+    await view.click("Compass charm");
+    session.state.entitlements.push({
+      id: "PQ-RANK-E",
+      name: "Rank E",
+      earned: true,
+    });
+    await view.render();
+    await view.click("Trail sword");
+    await view.flush();
+    const code = sent.at(-1).avatarCode;
+    assert.match(code, /^v9:/);
+    const look = decodeAvatar(code);
+    assert.deepEqual(look.itemIds, [
+      "amber-hoops",
+      "compass-charm",
+      "nose-rounded",
+      "trail-sword",
+    ]);
+    assert.deepEqual(
+      [look.bodyType, look.pose, look.eyeShape, look.eyeColor],
+      [1, 2, 1, 5],
+    );
+    assert.equal(canWear(look, []), false);
+    assert.equal(encodeAvatar(look), code);
+    const cleared = encodeAvatar({ ...look, itemIds: [] });
+    assert.match(cleared, /^v9:.*:$/);
+    assert.deepEqual(decodeAvatar(cleared).itemIds, []);
+    session.state.profile.avatarCode = code;
+  } finally {
+    await view.close();
+  }
+
+  const restored = await mount(AvatarEditor);
+  try {
+    await restored.tab("Face");
+    assert.ok(restored.button("Selected: Nose: Rounded"));
+    assert.ok(restored.button("Selected: Eye color: Blue"));
+    await restored.tab("Accessories");
+    assert.equal(
+      restored.button("Amber hoops")?.getAttribute("aria-checked"),
+      "true",
+    );
+    await restored.click("Remove accessories");
+    await restored.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode).itemIds, [
+      "nose-rounded",
+    ]);
+  } finally {
+    await restored.close();
+  }
+});
+
+test("jaw sprites preserve every pixel above the lower jaw", () => {
+  const { PNG } = require("pngjs");
+  const { readFileSync } = require("node:fs");
+  const {
+    faceSprite,
+    faceEyeSprite,
+  } = require("../../src/features/profile/avatar-materials.ts");
+  const load = (name) =>
+    PNG.sync.read(
+      readFileSync(
+        new URL(`../../assets/avatar/materials/${name}.png`, import.meta.url),
+      ),
+    );
+  const rows = (sheet, [x, y, w, h]) =>
+    Buffer.concat(
+      Array.from({ length: h }, (_, row) => {
+        const start = ((y + row) * sheet.width + x) * 4;
+        return sheet.data.subarray(start, start + w * 4);
+      }),
+    );
+  for (const [pose, sheet] of [
+    [0, 0],
+    [2, 1],
+  ]) {
+    const original = load(`faces-${sheet}`);
+    for (const jaw of [1, 2]) {
+      const variant = load(`jaws-${sheet}-${jaw}`);
+      for (const face of [0, 1, 4, 5]) {
+        const base = faceSprite(face, pose, 2);
+        const changed = faceSprite(face, pose, 2, jaw);
+        assert.deepEqual(changed.placement, base.placement);
+        const unchangedHeight = Math.floor(
+          ((162 - base.placement[1]) * base.region[3]) / base.placement[3],
+        );
+        assert.deepEqual(
+          rows(variant, [...changed.region.slice(0, 3), unchangedHeight]),
+          rows(original, [...base.region.slice(0, 3), unchangedHeight]),
+        );
+        assert.notDeepEqual(
+          rows(variant, changed.region),
+          rows(original, base.region),
+        );
+        const eye = faceEyeSprite(face, pose, 2, 1);
+        assert.ok(eye.placement[1] + eye.placement[3] < 162);
+      }
+    }
+  }
+});
+
+test("all face/pose eye registrations keep transparent glasses within the face", () => {
+  const {
+    glassesFit,
+  } = require("../../src/features/profile/avatar-glasses.tsx");
+  const { kitFace } = require("../../src/features/profile/avatar-kit.ts");
+  for (const pose of [0, 1, 2])
+    for (let face = 0; face < 7; face++) {
+      const { left, right, radius } = glassesFit(face, pose);
+      const [x, y, w, h] = kitFace(face, pose).placement;
+      for (const eye of [left, right]) {
+        assert.ok(eye[0] - radius > x);
+        assert.ok(eye[0] + radius < x + w);
+        assert.ok(eye[1] > y + h * 0.35 && eye[1] < y + h * 0.55);
+      }
+    }
+});
+
+test("scarf lining and rear fold sit behind the body, with the knot in front", async () => {
+  reset();
+  const view = await mount(AvatarFigure, { code: "v3:2:0:7:0:5:1:0:0:0" });
+  try {
+    const body = view.element.querySelector('g[id$="-body"]');
+    const face = view.element.querySelector('g[id$="-face"]');
+    const scarf = [
+      ...view.element.querySelectorAll(
+        'image[href="accessories-starters.png"]',
+      ),
+    ];
+    assert.equal(scarf.length, 3);
+    assert.ok(
+      scarf[0].compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    assert.ok(
+      scarf[1].compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    assert.ok(
+      body.compareDocumentPosition(scarf[2]) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    assert.ok(
+      scarf[2].compareDocumentPosition(face) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  } finally {
+    await view.close();
+  }
+});
+
+test("gear swaps are atomic, reversible and preserve catalog IDs and room", async () => {
+  reset();
+  session.state.entitlements[2].earned = true;
+  session.state.entitlements.push(
+    { id: "PQ-CAT-B02", earned: true },
+    { id: "PQ-LEVEL-02", earned: true },
+  );
+  const initial = {
+    ...decodeAvatar("v2:2:1:1:4:1:1:0"),
+    extra: 1,
+    upperLeft: 1,
+    itemIds: ["compass-charm", "nose-slim"],
+  };
+  session.state.profile.avatarCode = encodeAvatar(initial);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Accessories");
+    assert.equal(
+      view.button("Explorer’s satchel").getAttribute("aria-checked"),
+      "true",
+    );
+    await view.click("Everyday toolkit");
+    assert.match(
+      view.element.textContent,
+      /Everyday toolkit replaced Explorer’s satchel/,
+    );
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...initial,
+      accessory: 2,
+    });
+    await view.click("Compare previous look");
+    await view.flush();
+    assert.equal(sent.length, 1);
+    await view.click("Show current look");
+    await view.click("Undo");
+    assert.equal(
+      view.button("Explorer’s satchel").getAttribute("aria-checked"),
+      "true",
+    );
+    await view.click("Redo");
+    await view.click("Linen scarf");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...initial,
+      accessory: 2,
+      extra: 2,
+    });
+  } finally {
+    await view.close();
+  }
+});
+
+test("section shuffles never duplicate glasses or scarves, or lose the chosen nose", () => {
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["nose-slim"] };
+  for (let i = 0; i < 90; i++) {
+    const result = decodeAvatar(
+      randomizeAvatarSection(encodeAvatar(base), "All", [], {}, () => i / 90),
+    );
+    assert.ok(!result.extra || result.extra + 3 !== result.accessory);
+    assert.deepEqual(result.itemIds, base.itemIds);
+  }
+});
+test("style tiles use a portrait and shuffling hair leaves the outfit and face alone", async () => {
+  reset();
+  session.state.profile.avatarCode = "v2:2:1:1:4:0:1:0";
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Hair");
+    assert.ok(view.button("Braided").querySelector("svg image"));
+    await view.click("Braided");
+    await view.click("Shuffle hair");
+    await view.flush();
+    const actual = decodeAvatar(
+      sent.at(-1)?.avatarCode ?? session.state.profile.avatarCode,
+    );
+    assert.deepEqual([actual.face, actual.skin, actual.outfit], [1, 2, 4]);
+  } finally {
+    await view.close();
+  }
+});
+
+test("trouser dye survives a coat and boot change and resets on its own", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["nose-slim"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Outfit");
+    await view.click("Trousers");
+    const previewFrame = () =>
+      view.element
+        .querySelector(
+          '[data-testid="creator-preview"] [data-testid="traveler-avatar"] svg',
+        )
+        .getAttribute("viewBox");
+    assert.equal(previewFrame(), "48 334 304 466");
+    await view.click("Show full traveler");
+    assert.equal(previewFrame(), "0 -20 400 840");
+    await view.click("Zoom in on trousers");
+    await view.flush();
+    assert.equal(sent.length, 0);
+    await view.click("Wine trousers");
+    await view.click("Boots");
+    assert.equal(previewFrame(), "45 490 310 310");
+    await view.click("Trail boots");
+    await view.click("Looks");
+    assert.equal(previewFrame(), "0 -20 400 840");
+    await view.click("City jacket");
+    await view.click("Trousers");
+    await view.click("Pine trousers");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...base,
+      outfit: 5,
+      itemIds: ["nose-slim", "pine-dye", "trail-boots"],
+    });
+    await view.click("Original trousers");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode).itemIds, [
+      "nose-slim",
+      "trail-boots",
+    ]);
+  } finally {
+    await view.close();
+  }
+});
+
+test("boots stay on through an outfit change, replace only each other and can follow the outfit again", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["nose-slim"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Outfit");
+    await view.click("Boots");
+    await view.click("Trail boots");
+    await view.click("Looks");
+    await view.click("City jacket");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...base,
+      outfit: 5,
+      itemIds: ["nose-slim", "trail-boots"],
+    });
+    await view.click("Boots");
+    await view.click("Field boots");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode).itemIds, [
+      "field-boots",
+      "nose-slim",
+    ]);
+    await view.click("Match outfit");
+    await view.flush();
+    assert.deepEqual(
+      decodeAvatar(sent.at(-1).avatarCode).itemIds,
+      base.itemIds,
+    );
+  } finally {
+    await view.close();
+  }
+});
+
+test("restoring trousers after autosave keeps the current boots and face and can be undone", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["indigo-dye", "nose-slim"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Outfit");
+    await view.click("Trousers");
+    assert.equal(view.button("Restore starting trousers"), undefined);
+    await view.click("Wine trousers");
+    await view.click("Boots");
+    await view.click("Trail boots");
+    await view.flush();
+    const edited = sent.at(-1).avatarCode;
+    session.state.profile.avatarCode = edited;
+    await view.render();
+    await view.click("Trousers");
+    await view.click("Restore starting trousers");
+    await view.flush();
+    assert.deepEqual(decodeAvatar(sent.at(-1).avatarCode), {
+      ...base, itemIds: ["indigo-dye", "nose-slim", "trail-boots"],
+    });
+    assert.equal(view.button("Restore starting trousers"), undefined);
+    await view.click("Undo");
+    assert.ok(view.button("Restore starting trousers"));
+    await view.click("Redo");
+    assert.equal(view.button("Restore starting trousers"), undefined);
+  } finally {
+    await view.close();
+  }
+});
+
+test("face and gear restoration respect separate catalog slots, pose and room", () => {
+  const original = encodeAvatar({ ...decodeAvatar("v1:2:0:0:0:0"), itemIds: ["nose-rounded", "amber-hoops"] });
+  const now = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), room: 1, pose: 1, itemIds: ["compass-charm", "field-boots", "nose-slim"] };
+  const edited = encodeAvatar(now);
+  const face = decodeAvatar(restoreAvatarSection(edited, original, "Face"));
+  assert.deepEqual(face.itemIds, ["compass-charm", "field-boots", "nose-rounded"]);
+  assert.equal(face.room, 1);
+  assert.equal(face.pose, 1);
+  const gear = decodeAvatar(restoreAvatarSection(edited, original, "Accessories"));
+  assert.deepEqual(gear.itemIds, ["amber-hoops", "field-boots", "nose-slim"]);
+  assert.equal(gear.face, now.face);
+});
+
+test("detail shuffle changes only the focused piece and skips visually identical boots", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:0:0:0:0"), itemIds: ["nose-slim"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.tab("Outfit");
+    await view.click("Boots");
+    assert.equal(view.button("Shuffle outfit"), undefined);
+    await view.click("Shuffle boots");
+    await view.flush();
+    const boots = decodeAvatar(sent.at(-1).avatarCode);
+    assert.deepEqual(boots, { ...base, itemIds: ["field-boots", "nose-slim"] });
+    await view.click("Trousers");
+    await view.click("Shuffle dye");
+    await view.flush();
+    const dyed = decodeAvatar(sent.at(-1).avatarCode);
+    const dye = dyed.itemIds.find((id) => id.endsWith("-dye"));
+    assert.ok(dye);
+    assert.deepEqual(dyed, { ...boots, itemIds: [...boots.itemIds, dye].sort() });
+    await view.click("Undo");
+    assert.equal(view.button("Restore starting trousers"), undefined);
+  } finally {
+    await view.close();
+  }
+});
+
+test("face locks keep the matched head and skin across body rolls, even after a direct edit", async () => {
+  reset();
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), itemIds: ["field-boots", "nose-slim", "pine-dye"] };
+  session.state.profile.avatarCode = encodeAvatar(base);
+  const view = await mount(AvatarEditor);
+  try {
+    await view.click("Randomize options");
+    assert.equal(view.button("Randomize options").getAttribute("aria-expanded"), "true");
+    assert.equal(view.button("Lock face").getAttribute("aria-checked"), "false");
+    await view.click("Lock face");
+    await view.click("Lock hair");
+    assert.equal(view.button("Lock face").getAttribute("aria-checked"), "true");
+    assert.equal(view.button("Lock hair").getAttribute("aria-checked"), "true");
+    await view.click("Done");
+    await view.flush();
+    assert.equal(sent.length, 0);
+    await view.click("Teal");
+    await view.click("Randomize");
+    await view.flush();
+    const look = decodeAvatar(sent.at(-1).avatarCode);
+    for (const key of [...avatarSectionSlots.Face, "bodyType", "hairStyle"])
+      assert.equal(look[key], base[key], key);
+    assert.equal(hairNames[look.hairColor], "Teal");
+    assert.deepEqual(look.itemIds, base.itemIds);
+    await view.click("Randomize options");
+    await view.click("Lock body");
+    await view.click("Lock outfit");
+    await view.click("Lock accessories");
+    await view.click("Done");
+    assert.ok(view.button("Unlock features"));
+    await view.click("Unlock features");
+    await view.click("Unlock all");
+    assert.equal(view.button("Lock face").getAttribute("aria-checked"), "false");
+    await view.click("Done");
+    assert.equal(view.button("Randomize options").getAttribute("aria-expanded"), "false");
+    assert.ok(view.button("Randomize"));
+    assert.equal(sent.length, 1);
+  } finally {
+    await view.close();
+  }
+});
+
+test("a body lock refits generated faces and outfit locks cannot retain a revoked reward", () => {
+  const base = { ...decodeAvatar("v2:2:1:1:4:0:1:0"), outfit: 3 };
+  const { facesForBody } = require("../../src/features/profile/avatar-creator-choices.ts");
+  for (const random of [0, 0.12, 0.75, 0.99]) {
+    const look = decodeAvatar(randomizeAvatarSection(encodeAvatar(base), "All", [],
+      keptTraits(["Body", "Clothing"]), () => random));
+    assert.equal(look.bodyType, base.bodyType);
+    assert.equal(look.build, base.build);
+    assert.ok(facesForBody(base.bodyType).includes(look.face));
+    assert.ok(canWear(look, []));
   }
 });

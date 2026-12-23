@@ -19,7 +19,7 @@ let session, sent;
 const load = Module._load;
 Module._load = function (name, ...rest) {
   if (name === "react-native") return nativeWeb;
-  if (name.endsWith("/session")) return { useSession: () => session };
+  if (name.endsWith("/session")) return { useSession: () => session, useSessionActions: () => session };
   if (name.endsWith("/session-recovery"))
     return {
       SessionRecovery: () =>
@@ -51,10 +51,10 @@ Module._load = function (name, ...rest) {
     };
   if (name === "./avatar-editor")
     return {
-      AvatarEditor: ({ onContinue }) =>
+      AvatarEditor: ({ setup }) =>
         React.createElement(
           "button",
-          { role: "button", onClick: onContinue },
+          { role: "button", onClick: setup.onConfirm },
           "Continue with avatar",
         ),
     };
@@ -97,6 +97,9 @@ const { Onboarding } = require("../../src/features/profile/onboarding.tsx");
 function reset() {
   sent = [];
   session = {
+    appearanceOwnerId: "traveler",
+    loadAvatarDraft: async () => null,
+    saveAvatarDraft: async () => {},
     state: {
       overallXp: 42,
       profile: {
@@ -192,8 +195,8 @@ test("first-run is a guided flow without profile editing or navigation controls"
     );
     assert.equal(view.element.querySelector('[role="tablist"]'), null);
     await view.click("Continue with character");
-    if (view.element.textContent.includes("Continue with avatar"))
-      await view.click("Continue with avatar");
+    assert.match(view.element.textContent, /Step 2 of 5/);
+    await view.click("Continue with avatar");
     const selected = view.element.querySelector(
       '[aria-label="Work & Purpose"]',
     );

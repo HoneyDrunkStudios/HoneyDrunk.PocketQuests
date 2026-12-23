@@ -1,0 +1,62 @@
+[
+  {
+    "id": "amber-hoops",
+    "name": "Amber hoops",
+    "slot": "earrings",
+    "rewardId": null
+  },
+  {
+    "id": "compass-charm",
+    "name": "Compass charm",
+    "slot": "charm",
+    "rewardId": null
+  },
+  {
+    "id": "field-boots",
+    "name": "Field boots",
+    "slot": "shoes",
+    "rewardId": null
+  },
+  {
+    "id": "indigo-dye",
+    "name": "Indigo",
+    "slot": "pants",
+    "rewardId": null
+  },
+  {
+    "id": "nose-rounded",
+    "name": "Rounded",
+    "slot": "nose",
+    "rewardId": null
+  },
+  {
+    "id": "nose-slim",
+    "name": "Slim",
+    "slot": "nose",
+    "rewardId": null
+  },
+  {
+    "id": "pine-dye",
+    "name": "Pine",
+    "slot": "pants",
+    "rewardId": null
+  },
+  {
+    "id": "trail-boots",
+    "name": "Trail boots",
+    "slot": "shoes",
+    "rewardId": null
+  },
+  {
+    "id": "trail-sword",
+    "name": "Trail sword",
+    "slot": "sword",
+    "rewardId": "PQ-RANK-E"
+  },
+  {
+    "id": "wine-dye",
+    "name": "Wine",
+    "slot": "pants",
+    "rewardId": null
+  }
+]

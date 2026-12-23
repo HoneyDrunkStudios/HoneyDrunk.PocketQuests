@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { useState } from "react";
 import { Notice } from "@honeydrunk/ui-native";
 import { Button, Label, useAppTheme } from "../shared/ui";
@@ -50,7 +50,28 @@ function recoveryMessage(
   return "Some changes couldn’t be saved. Try again, or discard them to continue.";
 }
 
-export function SessionRecovery() {
+// Fixed-height editors need to leave the preview and options reachable.
+// Unmount the disclosure when recovery finishes or account ownership changes.
+function RecoveryPanel({ offline }: Readonly<{ offline: boolean }>) {
+  const [expanded, setExpanded] = useState(false);
+  const title = offline ? "Offline · Save options" : "Review save options";
+  return (
+    <View style={{ maxHeight: "55%", gap: 6 }}>
+      <Button
+        title={expanded ? "Close save options" : title}
+        secondary={!expanded}
+        onPress={() => setExpanded(!expanded)}
+      />
+      {expanded && (
+        <ScrollView style={{ flexShrink: 1 }} contentContainerStyle={{ gap: 8 }}>
+          <SessionRecovery />
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+export function SessionRecovery({ compact = false }: Readonly<{ compact?: boolean }>) {
   const { styles } = useAppTheme();
   const {
     error,
@@ -60,6 +81,7 @@ export function SessionRecovery() {
     offline,
     queuedCount,
     recoveryRequired,
+    appearanceOwnerId,
     rejected = [],
     discardRejected,
     unverified = [],
@@ -71,6 +93,13 @@ export function SessionRecovery() {
     (entry) => entry.reason === error,
   );
   const failedQueuedSave = queuedCount > 0 && !!error;
+  if (compact) {
+    const needsAttention =
+      offline || recoveryRequired || rejected.length > 0 || unverified.length > 0 || error;
+    return needsAttention ? (
+      <RecoveryPanel key={appearanceOwnerId} offline={offline} />
+    ) : null;
+  }
   return (
     <>
       {(offline ||

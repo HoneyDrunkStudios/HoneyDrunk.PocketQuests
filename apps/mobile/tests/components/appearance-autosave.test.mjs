@@ -1,3 +1,4 @@
+import { avatarDraftFixture } from "./avatar-draft-fixture.mjs";
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import Module, { createRequire } from "node:module";
@@ -57,10 +58,11 @@ function render() {
     ),
   );
 }
-async function mount() {
+async function mount(storage = avatarDraftFixture(), initial = {}) {
   sent = [];
   page = "wardrobe";
   session = {
+    ...storage,
     appearanceOwnerId: "one",
     signedIn: true,
     offline: false,
@@ -80,6 +82,7 @@ async function mount() {
       sent.push(input);
     },
   };
+  Object.assign(session, initial);
   const element = document.createElement("div");
   document.body.append(element);
   root = createRoot(element);
@@ -219,6 +222,73 @@ test("offline and queued commands retain cosmetic drafts until safe to send", as
     await v.close();
   }
 });
+test("offline avatar survives a fresh provider, stays private, syncs once, and retires after acknowledgement", async () => {
+  const storage = avatarDraftFixture();
+  const latest = "v1:4:0:0:0:0";
+  const first = await mount(storage, { offline: true });
+  await first.edit("v1:3:0:0:0:0");
+  await first.edit(latest);
+  assert.equal(await storage.loadAvatarDraft("one", "wardrobe"), latest);
+  assert.deepEqual(sent, []);
+  await first.close();
+
+  const other = await mount(storage, {
+    offline: true,
+    appearanceOwnerId: "two",
+  });
+  assert.equal(probe.previewAvatar, undefined);
+  await other.close();
+
+  const reopened = await mount(storage, { offline: true });
+  try {
+    assert.equal(probe.avatarCode, latest);
+    assert.match(probe.notice, /Reconnect to sync/);
+    await reopened.flush();
+    assert.deepEqual(sent, []);
+    session.offline = false;
+    await reopened.render();
+    await reopened.flush();
+    assert.deepEqual(sent, [{ action: "save-avatar", avatarCode: latest }]);
+    assert.equal(await storage.loadAvatarDraft("one", "wardrobe"), latest);
+    await reopened.ack("avatarCode", latest);
+    assert.equal(await storage.loadAvatarDraft("one", "wardrobe"), null);
+    await reopened.flush();
+    assert.equal(sent.length, 1);
+  } finally {
+    await reopened.close();
+  }
+});
+
+test("a local write failure is visible offline and can be retried before closing", async () => {
+  const storage = avatarDraftFixture();
+  let locked = true;
+  const view = await mount(
+    {
+      ...storage,
+      async saveAvatarDraft(...args) {
+        if (locked) throw new Error("device locked");
+        await storage.saveAvatarDraft(...args);
+      },
+    },
+    { offline: true },
+  );
+  try {
+    await view.edit("v1:3:0:0:0:0");
+    assert.equal(probe.failed, true);
+    assert.match(probe.notice, /could not be saved on this device/);
+    locked = false;
+    await act(async () => probe.retry());
+    assert.equal(
+      await storage.loadAvatarDraft("one", "wardrobe"),
+      "v1:3:0:0:0:0",
+    );
+    assert.match(probe.notice, /Reconnect to sync/);
+    assert.deepEqual(sent, []);
+  } finally {
+    await view.close();
+  }
+});
+
 test("a failed or unacknowledged save shows retry and never loops automatically", async () => {
   const v = await mount();
   try {

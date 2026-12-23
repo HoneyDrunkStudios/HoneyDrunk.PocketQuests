@@ -1,0 +1,42 @@
+{
+  "id": "compass-charm",
+  "name": "Compass charm",
+  "slot": "charm",
+  "rewardId": null,
+  "art": {
+    "compass": {
+      "file": "brass-jewelry.png",
+      "shared": true,
+      "sha256": "d871bf5f64a2a2c7f68f0f26c410d4df063e946004626791b1448821ffaa49ef",
+      "crop": [
+        1234,
+        614,
+        192,
+        219
+      ],
+      "size": [
+        18,
+        21
+      ]
+    }
+  },
+  "variants": [
+    {
+      "attachments": [
+        {
+          "anchor": "beltLeft",
+          "layers": [
+            {
+              "art": "compass",
+              "side": "underArms",
+              "pin": [
+                9,
+                1.5
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "prompt": "Use case: identity-preserve, painterly game sprite wardrobe repaint.\nEdit target: the single bald full-body traveler on a transparent canvas. This is the strict geometry master. Keep the exact canvas framing, pose, visible neck and skin, arms, hands, foot locations, body scale, torso angle and silhouette. Preserve the bald head as a temporary registration guide. Keep skin and anatomy unchanged.\nStyle and costume reference: the Pocket Quests three-outfit concept sheet. Copy ONLY the LEFT outfit labeled Trail tunic. Match the rich deep indigo-blue woven fabric, the low folded cloth cowl that sits around the base of the neck and rests on the shoulders (face and upper neck clear), bunched elbow-length sleeves, diagonal overlapping asymmetrical tunic panels, narrow worn tobacco leather belt with rectangular brass buckle and long loose belt tail, charcoal-brown trail trousers, and weathered brown lace-up leather boots with cuff wraps. The finished clothing should look like a warm, detailed hand-painted fantasy RPG illustration, with the same fabric folds, warm accents and dark blue values as the reference, retaining readable fine fabric grain and stitching. Keep the costume fitted to the same exact pose. Match the pose and position of the bald edit target, not the head angle of the concept. Use soft warm light compatible with the original head and arms, subtle warm fabric edge highlights rather than a hard outline.\nOutput one full figure centered on genuine transparency. No background, shadows outside the figure, text, borders, accessory, separate scarf, satchel, gloves, cape, additional people or panels. Full soles in view. Keep every exposed skin area, hand, finger and neck position fixed so the game can swap heads, skin materials and accessories after this edit.",
+  "geometry": {
+    "sourceCrop": [
+      85,
+      10,
+      235,
+      610
+    ],
+    "referenceOffset": [
+      277,
+      158
+    ],
+    "referenceScale": 2,
+    "asset": "body-frames/female-balanced-0.png",
+    "sha256": "956383a7159db0e9593920da59ab76492a5b827313ebc07fbb5272eb125ef8a0"
+  },
+  "asset": "at-ease-female-balanced.png",
+  "sha256": "b400d9f851bd20a9e030c38e24e44297be127962bc2aa9d006e91d3b10530e4a",
+  "registration": "src/features/profile/trail-tunic-art.ts",
+  "generatedFile": "exec-13d016f9-43c5-4a53-87c4-928531af9704.png",
+  "concept": {
+    "sha256": "852433635d54ea257c7f8077f76f314aee3bf80a6eb7be2847e0e951da5b39d5",
+    "path": "prds/PocketQuests/art/avatars/avatar-realistic-direction-v2.png",
+    "repository": "HoneyDrunkStudios/HoneyDrunk.Studio"
+  },
+  "height": 1536,
+  "provider": "Built-in ImageGen",
+  "width": 1024
+}

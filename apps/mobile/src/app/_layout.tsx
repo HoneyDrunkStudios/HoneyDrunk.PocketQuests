@@ -3,7 +3,7 @@ import {
   AppearanceSaveNotice,
 } from "../features/profile/appearance-autosave";
 import { AppTour } from "../features/profile/app-tour";
-import { Stack } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import { useFonts } from "expo-font";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { StatusBar } from "expo-status-bar";
@@ -36,12 +36,12 @@ function SessionNavigator() {
         guard={!signedIn}
         redirectTo={canEnterApp ? "/(tabs)" : "/onboarding"}
       >
-        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen name="sign-in" options={{ headerShown: false }} />
         <Stack.Screen name="callback" options={{ headerShown: false }} />
       </Stack.Protected>
       <Stack.Protected
         guard={canEnterApp}
-        redirectTo={signedIn ? "/onboarding" : "/"}
+        redirectTo={signedIn ? "/onboarding" : "/sign-in"}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
@@ -74,7 +74,7 @@ function SessionNavigator() {
       </Stack.Protected>
       <Stack.Protected
         guard={signedIn && !canEnterApp}
-        redirectTo={signedIn ? "/(tabs)" : "/"}
+        redirectTo={signedIn ? "/(tabs)" : "/sign-in"}
       >
         <Stack.Screen
           name="onboarding"
@@ -88,6 +88,14 @@ function JournalStatusBar() {
   const { isDark } = useAppTheme();
   return <StatusBar style={isDark ? "light" : "dark"} />;
 }
+function GlobalAppearanceNotice() {
+  const path = usePathname();
+  // These screens show the same status themselves, next to their own controls.
+  return path === "/wardrobe" || path === "/avatar" || path === "/room" ? null : (
+    <AppearanceSaveNotice />
+  );
+}
+
 export default function Layout() {
   const [fontsLoaded, fontError] = useFonts({
     JournalSerifBold: require("../../assets/fonts/JournalSerifBold.ttf"),
@@ -104,7 +112,7 @@ export default function Layout() {
           <SessionNavigator />
           <CompletionOverlay />
           <AppTour />
-          <AppearanceSaveNotice />
+          <GlobalAppearanceNotice />
         </AppearanceAutosaveProvider>
       </SessionProvider>
     </DisplayModeProvider>

@@ -7,6 +7,11 @@ import type { Cadence, Quest, Series } from "../../shared/contracts";
 import { PlannedPreview } from "./planned-preview";
 import { useSession } from "../../session/session";
 import { Button, Input, Label, useAppTheme } from "../../shared/ui";
+/** A running schedule keeps its start unless that day has passed. */
+function startingAnchor(base: Series | undefined, today: string) {
+  if (!base) return today;
+  return base.anchor >= today ? base.anchor : "";
+}
 export function SeriesEditor({
   quest,
   initial,
@@ -20,29 +25,31 @@ export function SeriesEditor({
 }) {
   const { styles } = useAppTheme();
   const { state, command, busy, pending } = useSession();
-  const [id] = useState(initial?.id ?? Crypto.randomUUID());
+  // The schedule as it was when the editor opened. Callers may pass a live
+  // value; comparing against that would hide every later change, ours included.
+  const [base] = useState(initial);
+  const [id] = useState(base?.id ?? Crypto.randomUUID());
   const [anchor, setAnchor] = useState(
-    initial
-      ? initial.anchor >= (state?.today ?? "")
-        ? initial.anchor
-        : ""
-      : (state?.today ?? ""),
+    startingAnchor(base, state?.today ?? ""),
   );
-  const [cadence, setCadence] = useState<Cadence>(initial?.cadence ?? "Days");
-  const [interval, setInterval] = useState(String(initial?.interval ?? 1));
-  const [time, setTime] = useState(initial?.plannedTime ?? "");
+  const [cadence, setCadence] = useState<Cadence>(base?.cadence ?? "Days");
+  const [interval, setInterval] = useState(String(base?.interval ?? 1));
+  const [time, setTime] = useState(base?.plannedTime ?? "");
   const [consent, setConsent] = useState(false);
   const saved = state?.schedule.series.find((s) => s.id === id);
   const loss = Math.floor(
     (quest.baseXp * (quest.penaltyPercent ?? 0) + 50) / 100,
   );
-  const stale = !!saved && saved.version !== (initial?.version ?? 0);
+  const stale = !!saved && saved.version !== (base?.version ?? 0);
   const validAnchor =
     /^\d{4}-\d{2}-\d{2}$/.test(anchor) &&
     Number.isFinite(Date.parse(anchor)) &&
     new Date(anchor).toISOString().slice(0, 10) === anchor &&
     !!state?.today &&
     anchor >= state.today;
+  const plannedTime = time.trim();
+  const validTime =
+    !plannedTime || /^([01]\d|2[0-3]):[0-5]\d$/.test(plannedTime);
   return (
     <View style={{ gap: 12 }}>
       <Text style={styles.subtitle}>Repeat: {quest.title}</Text>
@@ -83,6 +90,11 @@ export function SeriesEditor({
         accessibilityLabel="Recurring planned time HH:mm"
         placeholder="Optional time HH:mm"
         value={time}
+        error={
+          validTime
+            ? undefined
+            : "Enter a planned time from 00:00 to 23:59 in HH:mm format."
+        }
         onChangeText={setTime}
         style={styles.input}
       />
@@ -107,16 +119,23 @@ export function SeriesEditor({
           />
         </>
       )}
+      {base?.autoAcceptPenalty && !consent && !stale && (
+        <Label>
+          This schedule accepts its penalty automatically. Saving turns
+          automatic acceptance off unless you opt in again above.
+        </Label>
+      )}
       {stale && (
         <Label>Schedule saved. Return to the board to review it.</Label>
       )}
       <Button
-        title={initial ? "Save future schedule" : "Start recurring deliveries"}
+        title={base ? "Save future schedule" : "Start recurring deliveries"}
         disabled={
           busy ||
           pending ||
           stale ||
           !validAnchor ||
+          !validTime ||
           !/^\d{1,3}$/.test(interval) ||
           Number(interval) < 1
         }
@@ -129,8 +148,8 @@ export function SeriesEditor({
             dueDate: anchor,
             cadence,
             interval: Number(interval),
-            plannedTime: time || null,
-            expectedRevision: initial?.version ?? 0,
+            plannedTime: plannedTime || null,
+            expectedRevision: base?.version ?? 0,
             confirmPenalty: consent,
             acceptedLoss: consent ? loss : undefined,
             acceptedQuest: consent ? quest : undefined,

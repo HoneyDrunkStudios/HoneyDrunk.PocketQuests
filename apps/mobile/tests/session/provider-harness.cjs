@@ -74,6 +74,15 @@ Module._load = function (name, ...rest) {
     return { requireOptionalNativeModule: () => active?.nativeModule ?? null };
   if (name === "./storage")
     return {
+      avatarDraftStorage: {
+        load: async (owner, kind) =>
+          active.avatarDrafts?.get(owner + "/" + kind) ?? null,
+        save: async (owner, kind, code) => {
+          active.avatarDrafts ??= new Map();
+          if (code === null) active.avatarDrafts.delete(owner + "/" + kind);
+          else active.avatarDrafts.set(owner + "/" + kind, code);
+        },
+      },
       sessionStorage: {
         load: async () => active.savedSession,
         save: async (value) => {

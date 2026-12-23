@@ -2,7 +2,7 @@ import { useId } from "react";
 import { ClipPath, Defs, G, Image, Path, Rect } from "react-native-svg";
 import type { KitSprite } from "./avatar-kit";
 
-/** Crop the unchanged source artwork inside the avatar's single SVG scope. */
+/** Crop a registered artwork or material sprite inside the avatar's SVG scope. */
 export function AvatarSprite({
   sprite,
   filter,

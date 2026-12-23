@@ -1,0 +1,55 @@
+{
+  "id": "amber-hoops",
+  "name": "Amber hoops",
+  "slot": "earrings",
+  "rewardId": null,
+  "art": {
+    "hoop": {
+      "file": "brass-jewelry.png",
+      "shared": true,
+      "sha256": "d871bf5f64a2a2c7f68f0f26c410d4df063e946004626791b1448821ffaa49ef",
+      "crop": [
+        322,
+        284,
+        230,
+        414
+      ],
+      "size": [
+        8,
+        14.4
+      ]
+    }
+  },
+  "variants": [
+    {
+      "attachments": [
+        {
+          "anchor": "leftLobe",
+          "layers": [
+            {
+              "art": "hoop",
+              "side": "front",
+              "pin": [
+                4,
+                1.1
+              ]
+            }
+          ]
+        },
+        {
+          "anchor": "rightLobe",
+          "layers": [
+            {
+              "art": "hoop",
+              "side": "front",
+              "pin": [
+                4,
+                1.1
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

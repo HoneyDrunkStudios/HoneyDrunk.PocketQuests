@@ -352,6 +352,37 @@ test("timing-unverified details keep reward guidance consistent with recovery wa
   }
 });
 
+test("fixed traveler editors keep recovery actions behind a reversible disclosure", async () => {
+  reset();
+  session.offline = true;
+  session.queuedCount = 1;
+  session.retry = async () => sent.push("retry");
+  const view = await mount(() => React.createElement(SessionRecovery, { compact: true }));
+  try {
+    assert.equal(view.button("Discard these changes"), undefined);
+    await view.click("Offline · Save options");
+    assert.match(view.element.textContent, /1 change is waiting to save/);
+    assert.ok(view.button("Discard these changes"));
+    await view.click("Try saving again");
+    await view.click("Close save options");
+    assert.deepEqual(sent, ["retry"]);
+    await view.click("Offline · Save options");
+    session.appearanceOwnerId = "another-traveler";
+    await view.render();
+    assert.equal(view.button("Discard these changes"), undefined);
+    await view.click("Offline · Save options");
+    session.offline = false;
+    session.queuedCount = 0;
+    await view.render();
+    assert.equal(view.element.textContent, "");
+    session.offline = true;
+    await view.render();
+    assert.equal(view.button("Discard these changes"), undefined);
+  } finally {
+    await view.close();
+  }
+});
+
 test("normal online saves stay quiet while queued, in flight and confirmed", async () => {
   reset();
   const view = await mount(SessionRecovery);

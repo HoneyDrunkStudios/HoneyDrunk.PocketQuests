@@ -16,7 +16,7 @@ public sealed partial class SqlApiTests
     public async Task AvatarIntegration_PreservesNamesProgressRewardsAndHistory()
     {
         await CharacterSelection_PreservesProgressAndExactReplayAcrossRestart();
-        foreach (var code in new[] { "v1:5:3:2:0:0", "v2:5:7:7:5:5:2:2", "v2:1:5:4:4:0:3:0", "v2:2:0:3:5:4:4:1", "v2:3:1:7:0:5:5:2", "v2:4:5:2:5:4:6:0", "v3:5:7:6:5:4:6:2:2:7", "v3:1:1:1:4:5:3:1:1:2", "v4:5:7:6:5:4:6:2:2:7:0:0", "v5:20000000000:00000", "v6:200000300000:00000", "v6:200000300001:00000", "v6:200000300201:00000" })
+        foreach (var code in new[] { "v1:5:3:2:0:0", "v2:5:7:7:5:5:2:2", "v2:1:5:4:4:0:3:0", "v2:2:0:3:5:4:4:1", "v2:3:1:7:0:5:5:2", "v2:4:5:2:5:4:6:0", "v3:5:7:6:5:4:6:2:2:7", "v3:1:1:1:4:5:3:1:1:2", "v4:5:7:6:5:4:6:2:2:7:0:0", "v5:20000000000:00000", "v6:200000300000:00000", "v6:200000300001:00000", "v6:200000300201:00000", "v7:20000030020112:00000", "v8:200000300201125:00000", "v9:200000300201125:00000:indigo-dye,nose-slim,trail-boots" })
             await AvatarSaveSurvivesRestartAndIsAccountIsolated(code);
         await AvatarMilestonesFollowCustomXpRankAndUndo();
     }
@@ -35,6 +35,18 @@ public sealed partial class SqlApiTests
             await Command(client, legacy);
             var saved = await Command(client, save);
             Assert.Equal(save.AvatarCode, saved.Profile.AvatarCode);
+            if (code.StartsWith("v9:", StringComparison.Ordinal))
+            {
+                // The database checks wire shape. Catalog ownership and slot uniqueness belong to the domain.
+                foreach (var rejected in new[] { "v9:200000300201125:00000:pine-dye,wine-dye", "v8:200000300201125:00000" })
+                {
+                    using var response = await client.PostAsJsonAsync("/api/commands", save with { OperationId = Guid.NewGuid(), AvatarCode = rejected }, Json);
+                    Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+                }
+
+                Assert.Equal(code, (await Read(client)).Profile.AvatarCode);
+            }
+
             Assert.Equal(0, saved.OverallXp);
             using var locked = await client.PostAsJsonAsync("/api/commands", new QuestCommand(Guid.NewGuid(), QuestActions.SaveAvatar, AvatarCode: "v1:5:3:2:3:3"), Json);
             Assert.Equal(HttpStatusCode.BadRequest, locked.StatusCode);
@@ -76,7 +88,7 @@ public sealed partial class SqlApiTests
             Assert.Equal("Rowan traveler", (await Read(legacyClient)).Profile.CharacterName);
         }
 
-        foreach (var invalid in new[] { "v2:5:8:7:5:5:2:2", "v2:5:7:7:6:5:2:2", "v2:5:7:7:5:5:7:2", "v2:5:7:7:5:5:2:3", "v3:5:7:6:5:4:6:2:3:7", "v3:5:7:6:5:4:6:2:2:8", "v4:5:7:6:5:4:6:2:2:7:2:0", "v4:5:7:6:5:4:6:2:2:7:0:3", "v5:20000000000:30000", "v5:20000000000:07000", "v6:200000400001:00000", "v6:200000300002:00000", "v6:200000300301:00000" })
+        foreach (var invalid in new[] { "v2:5:8:7:5:5:2:2", "v2:5:7:7:6:5:2:2", "v2:5:7:7:5:5:7:2", "v2:5:7:7:5:5:2:3", "v3:5:7:6:5:4:6:2:3:7", "v3:5:7:6:5:4:6:2:2:8", "v4:5:7:6:5:4:6:2:2:7:2:0", "v4:5:7:6:5:4:6:2:2:7:0:3", "v5:20000000000:30000", "v5:20000000000:07000", "v6:200000400001:00000", "v6:200000300002:00000", "v6:200000300301:00000", "v7:20000030020132:00000", "v7:20000030020113:00000", "v8:200000300201127:00000", "v9:200000300201125:00000:pine-dye,,wine-dye" })
         {
             var exception = await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() =>
                 db.Read.Database.ExecuteSqlRawAsync("UPDATE [pocketquests].[Account] SET [AvatarCode] = {0}", invalid));
