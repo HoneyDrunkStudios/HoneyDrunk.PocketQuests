@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" Version="13.6.5" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="MessagePack" Version="3.1.12" />
     <ProjectReference Include="../PocketQuests.Api/PocketQuests.Api.csproj" />
   </ItemGroup>
