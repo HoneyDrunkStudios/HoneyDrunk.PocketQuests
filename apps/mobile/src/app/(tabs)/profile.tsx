@@ -17,7 +17,12 @@ export default function Profile() {
   const { styles, colors } = useAppTheme();
   const { state, catalog } = useAccountSnapshot();
   const { pending, offline } = useSessionStatus();
-  if (!state) return null;
+  if (!state)
+    return (
+      <Page>
+        <Label>Opening your progress…</Label>
+      </Page>
+    );
   return (
     <Page>
       <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
@@ -59,7 +64,7 @@ export default function Profile() {
           { color: colors.green, minHeight: 48, paddingVertical: 14 },
         ]}
       >
-        Your wardrobe - view and change equipped items
+        Wardrobe · Outfits and gear
       </Link>
       <Link
         href="/avatar"
@@ -68,7 +73,7 @@ export default function Profile() {
           { color: colors.gold, paddingVertical: 12, minHeight: 48 },
         ]}
       >
-        Your traveler · Customize appearance
+        Traveler · Face, hair and build
       </Link>
       <ActivityRecap state={state} pending={pending} offline={offline} />
       <RewardSummary />

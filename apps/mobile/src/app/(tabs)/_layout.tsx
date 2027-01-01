@@ -69,7 +69,7 @@ export default function Layout() {
   const { colors } = useAppTheme();
   const { signedIn } = useSession();
   const { width } = useWindowDimensions();
-  if (!signedIn) return <Redirect href="/" />;
+  if (!signedIn) return <Redirect href="/sign-in" />;
   return (
     <Tabs
       backBehavior="initialRoute"

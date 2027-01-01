@@ -87,7 +87,7 @@ function destination(policy, route) {
     visited.add(route);
     const href = policy.get(route).redirect;
     assert.ok(href, `Blocked ${route} must have an explicit destination`);
-    const target = href === "/" ? "index" : href.slice(1);
+    const target = href.slice(1);
     route = policy.has(target) ? target : target.split("/")[0];
     assert.ok(policy.has(route), `Unknown destination ${href}`);
     if (policy.get(route).allowed) return target;
@@ -97,20 +97,20 @@ function destination(policy, route) {
 
 test("newly signed-in accounts enter onboarding from welcome, callback and app links", () => {
   const policy = routePolicy(true, false);
-  for (const route of ["index", "callback", "(tabs)", "quest/[id]"])
+  for (const route of ["sign-in", "callback", "(tabs)", "quest/[id]"])
     assert.equal(destination(policy, route), "onboarding");
   assert.equal(policy.get("callback").allowed, false);
 });
 
 test("restoring an account cannot open the app before its profile is available", () => {
   const policy = routePolicy(true, null);
-  assert.equal(destination(policy, "index"), "onboarding");
+  assert.equal(destination(policy, "sign-in"), "onboarding");
   assert.equal(destination(policy, "(tabs)"), "onboarding");
 });
 
 test("confirmed onboarding completion opens the app and removes onboarding and callback", () => {
   const policy = routePolicy(true, true);
-  for (const route of ["index", "callback"])
+  for (const route of ["sign-in", "callback"])
     assert.equal(destination(policy, route), "(tabs)");
   assert.equal(destination(policy, "onboarding"), "(tabs)");
   assert.equal(policy.get("quest/[id]").allowed, true);
@@ -120,7 +120,7 @@ test("confirmed onboarding completion opens the app and removes onboarding and c
 test("sign-out returns protected app and onboarding links to welcome while allowing OAuth callback", () => {
   const policy = routePolicy(false, false);
   for (const route of ["(tabs)", "quest/[id]", "explore", "onboarding"])
-    assert.equal(destination(policy, route), "index");
+    assert.equal(destination(policy, route), "sign-in");
   assert.equal(policy.get("callback").allowed, true);
 });
 
@@ -131,12 +131,12 @@ test("cold quest deep links are not rejected while a saved session restores", ()
   for (const route of ["quest/[id]", "quest/available/[id]"])
     assert.equal(restored.get(route).allowed, true);
   const signedOut = routePolicy(false, null, false);
-  assert.equal(destination(signedOut, "quest/[id]"), "index");
+  assert.equal(destination(signedOut, "quest/[id]"), "sign-in");
 });
 
 test("ordinary account work keeps signed-out recovery and signed-in routes mounted after restoration", () => {
   const recovering = routePolicy(false, null, false, true);
-  assert.equal(recovering.get("index").allowed, true);
+  assert.equal(recovering.get("sign-in").allowed, true);
   assert.equal(recovering.get("callback").allowed, true);
   const policy = routePolicy(true, true, false, true);
   assert.equal(policy.get("quest/[id]").allowed, true);

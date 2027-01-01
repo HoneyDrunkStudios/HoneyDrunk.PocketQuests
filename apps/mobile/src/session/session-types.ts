@@ -18,6 +18,15 @@ export type AccountStatus = {
 };
 export type SessionContext = {
   appearanceOwnerId?: string | null;
+  loadAvatarDraft(
+    owner: string,
+    kind: import("./storage").AvatarDraftKind,
+  ): Promise<string | null>;
+  saveAvatarDraft(
+    owner: string,
+    kind: import("./storage").AvatarDraftKind,
+    code: string | null,
+  ): Promise<void>;
   readDiscoveries(): Promise<import("../api/generated").SavedPlace[]>;
   readBilling(): Promise<import("../api/generated").BillingStatus>;
   startBillingCheckout(

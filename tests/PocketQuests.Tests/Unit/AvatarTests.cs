@@ -201,6 +201,12 @@ public sealed class AvatarTests
         Assert.Equal("v6:476006327001:00000", AvatarAppearance.Eligible(code, []));
         AvatarAppearance.Validate("v6:200000300000:00000", []);
         AvatarAppearance.Validate("v6:200000300201:00000", []);
+        const string faceFeatures = "v7:47610632701112:11000";
+        AvatarAppearance.Validate(faceFeatures, [achievement, rank, level]);
+        Assert.Equal("v7:47600632700112:00000", AvatarAppearance.Eligible(faceFeatures, []));
+        const string irisColor = "v8:476106327011125:11000";
+        AvatarAppearance.Validate(irisColor, [achievement, rank, level]);
+        Assert.Equal("v8:476006327001125:00000", AvatarAppearance.Eligible(irisColor, []));
     }
 
     /// <summary>Compact layout fields cannot exceed the database's bounded cosmetic ordinals.</summary>
@@ -215,5 +221,32 @@ public sealed class AvatarTests
     [InlineData("v6:200000300002:00000")]
     [InlineData("v6:200000300301:00000")]
     [InlineData("v6:200000300001:07000")]
+    [InlineData("v7:20000030020132:00000")]
+    [InlineData("v7:20000030020113:00000")]
+    [InlineData("v7:20000030020112:07000")]
+    [InlineData("v8:200000300201127:00000")]
+    [InlineData("v8:200000300201125:07000")]
+    [InlineData("v9:200000300201125:00000")]
+    [InlineData("v9:200000300201125:00000:field-boots,trail-boots")]
+    [InlineData("v9:200000300201125:00000:unknown-item")]
+    [InlineData("v9:200000300201125:00000:nose-rounded,nose-slim")]
+    [InlineData("v9:200000300201125:00000:pine-dye,wine-dye")]
+    [InlineData("v9:200000300201125:00000:nose-slim,amber-hoops")]
+    [InlineData("v9:200000300201125:00000:amber-hoops,amber-hoops")]
     public void MalformedRoomChoicesAreRejected(string code) => Assert.Throws<QuestValidationException>(() => AvatarAppearance.Validate(code, []));
+
+    /// <summary>Revoking a reward drops its item and leaves free customizations equipped.</summary>
+    [Fact]
+    public void CatalogGearEligibilityUsesCurrentEntitlements()
+    {
+        AvatarAppearance.Validate("v9:200000300201125:00000:field-boots,nose-slim", []);
+        AvatarAppearance.Validate("v9:200000300201125:00000:amber-hoops,trail-boots", []);
+        AvatarAppearance.Validate("v9:200000300201125:00000:indigo-dye,nose-slim,trail-boots", []);
+        const string equipped = "v9:200000300201125:00000:amber-hoops,nose-slim,trail-sword";
+        Entitlement rank = new("PQ-RANK-E", "Achievement", "Rank E", 0, 0, Rank.E, true);
+        AvatarAppearance.Validate(equipped, [rank]);
+        Assert.Throws<QuestValidationException>(() => AvatarAppearance.Validate(equipped, []));
+        Assert.Equal("v9:200000300201125:00000:amber-hoops,nose-slim", AvatarAppearance.Eligible(equipped, []));
+        Assert.Equal("v9:200000300201125:00000:", AvatarAppearance.Eligible("v9:200000300201125:00000:trail-sword", []));
+    }
 }

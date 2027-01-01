@@ -47,6 +47,17 @@ export function comparePlannedOccurrences(
   );
 }
 
+const openStatuses = new Set(["Active", "Frozen", "Offered"]);
+
+/** Most recent completion first; one still waiting to save counts as newest. */
+export function compareNewestCompletion(a: OccurrenceView, b: OccurrenceView) {
+  const at = (item: OccurrenceView) =>
+    item.completion?.recordedAt
+      ? Date.parse(item.completion.recordedAt)
+      : Number.POSITIVE_INFINITY;
+  return at(b) - at(a) || a.occurrence.id.localeCompare(b.occurrence.id);
+}
+
 export function calendarPlan(
   occurrences: OccurrenceView[],
   start: string,
@@ -60,8 +71,11 @@ export function calendarPlan(
   const byDate = new Map(days.map((day) => [day.date, day]));
   const unscheduled: OccurrenceView[] = [];
   for (const item of occurrences) {
-    if (!item.occurrence.dueDate) unscheduled.push(item);
-    else byDate.get(item.occurrence.dueDate)?.data.push(item);
+    if (item.occurrence.dueDate)
+      byDate.get(item.occurrence.dueDate)?.data.push(item);
+    // Finished and missed quests have no day to sit on; they belong to
+    // Completed and past history, not a list that would only ever grow.
+    else if (openStatuses.has(item.status)) unscheduled.push(item);
   }
   for (const day of days) day.data.sort(comparePlannedOccurrences);
   unscheduled.sort(comparePlannedOccurrences);

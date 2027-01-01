@@ -212,7 +212,7 @@ test("history combines local search/category/effort without writes, and clears t
     occurrence("offer", "Offered"),
   ];
   const before = structuredClone(session.state);
-  const view = await mount();
+  const view = await mount(QuestBoard, { initialView: "Available" });
   try {
     assert.deepEqual(ids(), ["offer"]);
     await view.click("Active");

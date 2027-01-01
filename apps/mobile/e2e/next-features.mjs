@@ -91,9 +91,12 @@ export async function verifyNextFeatures({
   await page.screenshot({ path: path.join(artifacts, "reward-journal.png") });
   await narrowCapture("reward-journal", "reward-journal");
   await visible("link", "Open your wardrobe").click();
-  await activeRole(page, "button", { name: /^Change clothing, equipped:/ })
-    .filter({ visible: true })
-    .click();
+  // The wardrobe opens on its outfit list; wait for the outfit chosen during
+  // onboarding so the locked-reward check below cannot pass on an empty page.
+  await expect(
+    activeRole(page, "button", { name: "Selected preview: Field shirt", exact: true })
+      .filter({ visible: true }),
+  ).toBeVisible();
   const vest = visible("button", "Maker’s vest");
   if (before.entitlements.find((reward) => reward.id === "PQ-RANK-E").earned) {
     await expect(vest).toBeEnabled();

@@ -297,6 +297,16 @@ test("Home exposes compact character sections, a daily plan and no direct quest 
   assert.match(html, /Start the tour/);
   assert.match(html, /first adventure/);
   assert.match(html, /Quest ideas for today/);
+  assert.ok(html.indexOf("Quest ideas for today") < html.indexOf("Start the tour"));
+  // The invitation is for newcomers: one finished quest and it steps aside.
+  state.occurrences = [
+    {
+      status: "Completed",
+      occurrence: { id: "done", dueDate: null, quest: { id: "q", title: "Done" } },
+      completion: { id: "c", occurrenceId: "done", recordedAt: "2026-11-05T12:00:00Z" },
+    },
+  ];
+  assert.doesNotMatch(render(Home), /Start the tour|first adventure/);
   assert.match(html, /Friday, November 6, 2026/);
   assert.match(html, /See your progress/);
   assert.doesNotMatch(html, /role="button"[^>]*>Complete/);
@@ -336,6 +346,25 @@ test("celebration renders named rewards and explicit level-ups after brief Undo 
   assert.doesNotMatch(html, /Undo recent completion/);
   assert.match(html, /Undo remains in quest details/);
   assert.match(html, /Keep adventuring/);
+  const fresh = render(CompletionCelebration, {
+    feedback: {
+      title: "A test quest",
+      completionId: "c",
+      occurrenceId: "o",
+      until: Date.now() + 60_000,
+      rewards: [],
+      levelUps: [],
+      rankUp: null,
+      unlocks: [],
+    },
+    canUndo: true,
+    onUndo: () => {},
+    onDismiss: () => {},
+  });
+  // Carrying on is the main action; Undo is there, but second.
+  assert.ok(
+    fresh.indexOf("Keep adventuring") < fresh.indexOf("Undo recent completion"),
+  );
 });
 test("focus timer begins as an optional input without a completion action", () => {
   const html = render(FocusTimer);
@@ -346,10 +375,58 @@ test("focus timer begins as an optional input without a completion action", () =
 test("signed-out quest deep links reach sign-in and missing signed-in quests have a recovery route", () => {
   state = null;
   signedIn = false;
-  assert.match(render(QuestDetails), /data-redirect="\/"/);
+  assert.match(render(QuestDetails), /data-redirect="\/sign-in"/);
   signedIn = true;
   state = { occurrences: [] };
   assert.match(render(QuestDetails), /Back to quests/);
+});
+
+test("a step can only be linked to a Large goal that is still open", () => {
+  const quest = {
+    id: "step",
+    title: "Step",
+    criterion: "Done",
+    categoryId: "c01",
+    rank: "F",
+    effort: "Small",
+    baseXp: 10,
+    attributes: [],
+    skills: [],
+  };
+  const entry = (id, status, effort = "Large") => ({
+    occurrence: {
+      id,
+      quest: { ...quest, id, title: `Goal ${id}`, effort },
+      dueDate: null,
+      plannedTime: null,
+      parentId: null,
+      acceptedAt: "2026-10-03T12:00:00Z",
+      lifecycle: null,
+    },
+    status,
+    canUndo: false,
+    completion: null,
+  });
+  state = {
+    occurrences: [
+      { ...entry("o", "Active", "Small") },
+      entry("open", "Active"),
+      entry("frozen", "Frozen"),
+      entry("done", "Completed"),
+      entry("missed", "Missed"),
+      entry("offer", "Offered"),
+    ],
+    definitions: [],
+    penalties: [],
+    skills: [],
+  };
+  const html = render(QuestDetails);
+  // Finishing comes first; giving up is last and asks before it acts.
+  assert.ok(html.indexOf("Linked goal and steps") < html.indexOf("Give up this quest"));
+  assert.doesNotMatch(html, /[Aa]bandon|occurrence|assess/);
+  assert.match(html, /Link to Goal open/);
+  assert.match(html, /Link to Goal frozen/);
+  assert.doesNotMatch(html, /Link to Goal (done|missed|offer)/);
 });
 
 test("custom definition controls stay accessible in active/frozen details and respect archive/pending state", () => {

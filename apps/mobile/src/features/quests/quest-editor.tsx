@@ -99,6 +99,25 @@ function Allocations({
     </View>
   );
 }
+const shareKey = (items: Share[]) =>
+  items
+    .map((s) => `${s.id}:${s.basisPoints}`)
+    .sort((a, b) => a.localeCompare(b))
+    .join();
+/** True when two definitions ask for the same quest, ignoring server tidying. */
+function sameTerms(a: Quest, b: Quest) {
+  return (
+    a.title.trim() === b.title.trim() &&
+    a.criterion.trim() === b.criterion.trim() &&
+    (a.description ?? "").trim() === (b.description ?? "").trim() &&
+    a.categoryId === b.categoryId &&
+    a.rank === b.rank &&
+    a.effort === b.effort &&
+    (a.penaltyPercent ?? 0) === (b.penaltyPercent ?? 0) &&
+    shareKey(a.attributes) === shareKey(b.attributes) &&
+    shareKey(a.skills) === shareKey(b.skills)
+  );
+}
 export function QuestEditor({
   initial,
   onClose,
@@ -128,8 +147,18 @@ export function QuestEditor({
       },
   );
   const [revision, setRevision] = useState(initial?.revision ?? 0);
+  const [sent, setSent] = useState<Quest | null>(null);
   if (!state || !catalog) return null;
   const current = state.definitions.find((d) => d.quest.id === draft.id);
+  const ours = !!current && !!sent && sameTerms(current.quest, sent);
+  // Our own save comes back as the next revision. Adopt it once the server
+  // has confirmed it, so a second edit can be saved. A copy that is still
+  // waiting may yet be turned down, and any other change still needs
+  // "Load saved revision".
+  if (current && ours && !current.pendingSave && current.revision !== revision) {
+    setRevision(current.revision);
+    setSent(null);
+  }
   const quest = { ...draft, baseXp: baseXp(draft.rank, draft.effort) };
   const validPool = (shares: Share[]) =>
     !shares.length ||
@@ -157,7 +186,7 @@ export function QuestEditor({
           changes.
         </Label>
       )}
-      {current && current.revision !== revision && (
+      {current && current.revision !== revision && !ours && (
         <Button
           title="Load saved revision"
           onPress={() => {
@@ -291,13 +320,14 @@ export function QuestEditor({
           !valid ||
           (current !== undefined && current.revision !== revision)
         }
-        onPress={() =>
+        onPress={() => {
+          setSent(quest);
           void command({
             action: questActions.saveDefinition,
             definition: quest,
             expectedRevision: revision,
-          })
-        }
+          });
+        }}
       />
       <Button title={closeLabel} secondary onPress={onClose} />
     </View>

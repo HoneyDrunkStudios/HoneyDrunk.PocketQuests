@@ -314,7 +314,7 @@ export function ActivityRecap({
             </>
           )}
           <Link
-            href="/(tabs)/board"
+            href={{ pathname: "/(tabs)/board", params: { view: "Available" } }}
             style={[
               styles.text,
               {

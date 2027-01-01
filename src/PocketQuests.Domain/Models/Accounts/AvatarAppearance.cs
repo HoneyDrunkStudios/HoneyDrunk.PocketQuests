@@ -39,10 +39,12 @@ public static class AvatarAppearance
     {
         if (code is null)
             return null;
+        if (code.StartsWith("v9:", StringComparison.Ordinal))
+            return EligibleItems(code, rewards, legacyCosmetics);
         Progression.Require(IsValid(code), "The saved avatar appearance is unsupported.");
         var earned = rewards.Where(reward => reward.Earned).Select(reward => reward.Id).ToHashSet(StringComparer.Ordinal);
         var result = code.ToCharArray();
-        var compact = code[1] is '5' or '6';
+        var compact = code[1] is '5' or '6' or '7' or '8';
         var outfit = compact ? 6 : 9;
         var accessory = compact ? 7 : 11;
         ClearLocked(result, outfit, legacyCosmetics ? LegacyOutfitRewards : RankOutfitRewards, earned);
@@ -67,7 +69,7 @@ public static class AvatarAppearance
 
     private static void ApplyRoomRewards(char[] code, HashSet<string> earned, bool legacyCosmetics)
     {
-        var room = code[1] == '6' ? 16 : 15;
+        var room = code[1] switch { '8' => 19, '7' => 18, '6' => 16, _ => 15 };
         ClearLocked(code, room, legacyCosmetics ? LegacySceneRewards : RankRoomRewards, earned);
         var decorationRewards = legacyCosmetics ? LegacyDecorationRewards : LevelDecorationRewards;
         for (var index = room + 1; index < code.Length; index++)
@@ -81,13 +83,57 @@ public static class AvatarAppearance
             code[index] = '0';
     }
 
-    private static bool IsValid(string? code) => IsLegacy(code) || IsExpanded(code) || IsLayered(code) || IsStaged(code) || IsCompact(code);
+    private static bool IsValid(string? code) => code?.StartsWith("v9:", StringComparison.Ordinal) == true
+        ? TryReadItems(code, out _)
+        : IsLegacy(code) || IsExpanded(code) || IsLayered(code) || IsStaged(code) || IsCompact(code);
 
-    // Limits follow the compact fields in order, from skin through backdrop (v5) or body type (v6).
+    private static string EligibleItems(string code, IEnumerable<Entitlement> rewards, bool legacyCosmetics)
+    {
+        Progression.Require(TryReadItems(code, out var items), "Choose a supported avatar appearance.");
+        var earned = rewards.Where(reward => reward.Earned).Select(reward => reward.Id).ToHashSet(StringComparer.Ordinal);
+        var baseCode = Eligible("v8" + code[2..24], rewards, legacyCosmetics)!;
+        var eligible = items.Where(id =>
+        {
+            var reward = AvatarItemRules.Items[id].RewardId;
+            return reward is null || earned.Contains(reward);
+        }).ToArray();
+        return "v9" + baseCode[2..] + ":" + string.Join(',', eligible);
+    }
+
+    private static bool TryReadItems(string code, out string[] items)
+    {
+        items = [];
+        if (code.Length is < 25 or > 512 || code[24] != ':' || !IsCompact("v8" + code[2..24]))
+            return false;
+
+        if (code.Length == 25)
+            return true;
+
+        items = code[25..].Split(',');
+        if (items.Length > 16)
+            return false;
+
+        var slots = new HashSet<string>(StringComparer.Ordinal);
+        string? previous = null;
+        foreach (var id in items)
+        {
+            if (!AvatarItemRules.Items.TryGetValue(id, out var item)
+                || (previous is not null && string.CompareOrdinal(previous, id) >= 0)
+                || !slots.Add(item.Slot))
+                return false;
+            previous = id;
+        }
+
+        return true;
+    }
+
+    // Compact fields end with backdrop (v5), body type (v6), eye/jaw shapes (v7), or iris color (v8).
     private static bool IsCompact(string? code) => code?.Length switch
     {
         20 => IsCompact(code, "v5:", "57755622712"),
         21 => IsCompact(code, "v6:", "577556327221"),
+        23 => IsCompact(code, "v7:", "57755632722122"),
+        24 => IsCompact(code, "v8:", "577556327221226"),
         _ => false,
     };
 

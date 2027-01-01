@@ -18,11 +18,11 @@ const platformOwners = {
     "session/provider-session.ts",
     "session/provider-sign-in.tsx",
     "session/use-provider-setup.ts",
-    "app/index.tsx",
+    "app/sign-in.tsx",
   ],
   "expo-web-browser": [
     "session/provider-sign-in.tsx",
-    "app/index.tsx",
+    "app/sign-in.tsx",
     "app/callback.tsx",
   ],
 };

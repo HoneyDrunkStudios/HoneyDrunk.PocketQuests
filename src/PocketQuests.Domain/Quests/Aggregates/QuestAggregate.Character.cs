@@ -9,6 +9,10 @@ public sealed partial class QuestAggregate
 {
     private void SaveAvatar(QuestCommand command, DateTimeOffset now)
     {
+        Progression.Require(
+            Profile.AvatarCode?.StartsWith("v9:", StringComparison.Ordinal) != true
+                || command.AvatarCode?.StartsWith("v9:", StringComparison.Ordinal) == true,
+            "Update Pocket Quests to edit this traveler.");
         AvatarAppearance.Validate(command.AvatarCode, Project(now).Entitlements, LegacyCosmeticRewards);
         Profile = Profile with { AvatarCode = command.AvatarCode };
     }

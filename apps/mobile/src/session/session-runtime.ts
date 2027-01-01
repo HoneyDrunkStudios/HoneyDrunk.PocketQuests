@@ -16,7 +16,7 @@ import { RequestError } from "./request-error";
 import { restoreSession } from "./restore-session";
 import { createSessionRequests } from "./session-requests";
 import type { AccountStatus, SessionContext } from "./session-types";
-import { type Session } from "./storage";
+import { type AvatarDraftKind, type Session } from "./storage";
 import { createSessionStorageScope } from "./session-storage-scope";
 type Notice = CompletionFeedback & { until: number };
 type Cell<T> = { current: T };
@@ -188,7 +188,28 @@ export function createSessionRuntime(clockSource: ClockSource) {
     ...account,
     ...requests,
   };
+  function requireDraftOwner(owner: string) {
+    if (
+      snapshot.session?.userId !== owner ||
+      snapshot.needsSignIn ||
+      signingOut.current ||
+      snapshot.cleanupOwner
+    )
+      throw new Error("Sign in to edit this traveler.");
+  }
   const actions = {
+    async loadAvatarDraft(owner: string, kind: AvatarDraftKind) {
+      requireDraftOwner(owner);
+      return storage.loadAvatarDraft(owner, kind);
+    },
+    async saveAvatarDraft(
+      owner: string,
+      kind: AvatarDraftKind,
+      code: string | null,
+    ) {
+      requireDraftOwner(owner);
+      await storage.saveAvatarDraft(owner, kind, code);
+    },
     connect: account.connect,
     signOut: account.signOut,
     verifyOwner: account.verifyOwner,

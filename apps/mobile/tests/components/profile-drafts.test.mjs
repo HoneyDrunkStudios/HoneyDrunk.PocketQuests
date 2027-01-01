@@ -68,6 +68,8 @@ function reset() {
   session = {
     signedIn: true,
     appearanceOwnerId: "traveler",
+    loadAvatarDraft: async () => null,
+    saveAvatarDraft: async () => {},
     busy: false,
     pending: false,
     offline: false,

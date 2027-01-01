@@ -12,10 +12,12 @@ export type AcceptancePlan = {
 
 export function QuestAcceptancePlan({
   plan,
+  error,
   today,
   onChange,
 }: Readonly<{
   plan: AcceptancePlan;
+  error?: { field: "date" | "time"; message: string } | null;
   today: string;
   zone: string;
   onChange(plan: AcceptancePlan): void;
@@ -31,6 +33,7 @@ export function QuestAcceptancePlan({
         accessibilityLabel="Due date in MM/DD/YYYY format"
         placeholder={today || "MM/DD/YYYY"}
         value={plan.date}
+        error={error?.field === "date" ? error.message : undefined}
         onChangeText={(date) => onChange({ ...plan, date })}
         style={styles.input}
         editable={!plan.unscheduled}
@@ -42,6 +45,7 @@ export function QuestAcceptancePlan({
             accessibilityLabel="Optional planned time HH:mm"
             placeholder="Planned time HH:mm (optional)"
             value={plan.time}
+            error={error?.field === "time" ? error.message : undefined}
             onChangeText={(time) => onChange({ ...plan, time })}
             style={styles.input}
           />

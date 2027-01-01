@@ -24,7 +24,24 @@ Module._load = function (name, ...rest) {
     };
   return original.call(this, name, ...rest);
 };
-const { sessionStorage } = require("../../src/session/storage.ts");
+const {
+  avatarDraftStorage,
+  sessionStorage,
+} = require("../../src/session/storage.ts");
+
+test("traveler drafts reopen from device-only storage with separate keys for each owner and setup", async () => {
+  const code = "v9:200001000000000:00000:nose-rounded";
+  await avatarDraftStorage.save("one", "wardrobe", code);
+  assert.equal(writes.at(-1).options.keychainAccessible, "device-only");
+  const adapter = require.resolve("../../src/session/storage.ts");
+  delete require.cache[adapter];
+  const reopened = require(adapter).avatarDraftStorage;
+  assert.equal(await reopened.load("one", "wardrobe"), code);
+  assert.equal(await reopened.load("one", "setup"), null);
+  assert.equal(await reopened.load("two", "wardrobe"), null);
+  await reopened.save("one", "wardrobe", null);
+  assert.equal(await reopened.load("one", "wardrobe"), null);
+});
 
 test("cleanup ownership uses device-only SecureStore, remains separate from credentials, and clears explicitly", async () => {
   values.set(

@@ -253,6 +253,7 @@ test("a confirmed milestone celebrates its exact wardrobe unlock without changin
   assert.deepEqual(feedback.unlocks, [
     "Maker’s vest",
     "Sunlit Workshop",
+    "Trail sword",
     "Maker's Crest",
   ]);
   assert.match(completionAnnouncement(feedback), /Maker’s vest unlocked/);

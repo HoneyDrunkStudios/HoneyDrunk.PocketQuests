@@ -217,6 +217,8 @@ test("Undo, recompletion and rank loss refresh earned state without selecting or
     };
     await view.render();
     assert.match(view.element.textContent, /No rewards earned yet/);
+    await view.click("See all milestones");
+    assert.match(view.element.textContent, /Frame · In progress/);
     await view.click("In progress");
     assert.match(
       view.element.textContent,

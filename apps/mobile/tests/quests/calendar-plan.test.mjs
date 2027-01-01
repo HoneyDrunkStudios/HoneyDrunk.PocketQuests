@@ -4,6 +4,7 @@ import {
   isCalendarDate,
   shiftCalendarDate,
   calendarPlan,
+  compareNewestCompletion,
   canPlanCalendarDate,
 } from "../../src/features/quests/calendar-plan.ts";
 
@@ -116,5 +117,36 @@ test("calendar handles invalid starts and the final representable date without t
   assert.deepEqual(
     calendarPlan([], "9999-12-31", true).days.map((day) => day.date),
     ["9999-12-31"],
+  );
+});
+
+test("Unscheduled lists only quests that can still be done", () => {
+  const plan = calendarPlan(
+    ["Active", "Frozen", "Offered", "Completed", "Missed", "Abandoned"].map(
+      (status) => item(status, null, null, undefined, status),
+    ),
+    "2026-10-12",
+    false,
+  );
+  assert.deepEqual(
+    plan.unscheduled.map((entry) => entry.status).sort(),
+    ["Active", "Frozen", "Offered"],
+  );
+});
+
+test("Completed quests list the most recent first", () => {
+  const done = (id, recordedAt) => ({
+    ...item(id, null, null, undefined, "Completed"),
+    completion: recordedAt ? { recordedAt } : null,
+  });
+  const list = [
+    done("old", "2026-10-01T09:00:00Z"),
+    done("pending", null),
+    done("new", "2026-10-11T09:00:00Z"),
+    done("mid", "2026-10-05T09:00:00Z"),
+  ].sort(compareNewestCompletion);
+  assert.deepEqual(
+    list.map((entry) => entry.occurrence.id),
+    ["pending", "new", "mid", "old"],
   );
 });

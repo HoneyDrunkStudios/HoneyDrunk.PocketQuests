@@ -8,6 +8,7 @@ import { Button, Label } from "../../shared/ui";
 import { AvailableQuests } from "./available-quests";
 import { Redirect } from "expo-router";
 import { activePlan } from "./active-plan";
+import { compareNewestCompletion } from "./calendar-plan";
 import type { Catalog, State } from "../../shared/contracts";
 import { QuestHistoryControls } from "./quest-history-controls";
 import { indexQuestHistory, questHistoryMatcher } from "./quest-history-search";
@@ -21,9 +22,10 @@ const boardViews = ["Available", "Active", "Completed"] as const;
 export type BoardView = (typeof boardViews)[number];
 
 export function QuestBoard({
-  initialView = "Available",
+  initialView,
   onViewChange,
 }: Readonly<{
+  /** Omit to open on what is in progress, or on Available when nothing is. */
   initialView?: BoardView;
   onViewChange?(view: BoardView): void;
 }> = {}) {
@@ -35,12 +37,17 @@ export function QuestBoard({
       </Page>
     );
   if (!state.profile.onboardingComplete) return <Redirect href="/onboarding" />;
+  const view =
+    initialView ??
+    (state.occurrences.some((o) => o.status === "Active" || o.status === "Frozen")
+      ? "Active"
+      : "Available");
   return (
     <QuestBoardContent
-      key={initialView}
+      key={initialView ?? "default"}
       state={state}
       catalog={catalog}
-      initialView={initialView}
+      initialView={view}
       onViewChange={onViewChange}
     />
   );
@@ -88,6 +95,7 @@ function QuestBoardContent({
     if (section === "Active") return ["Active", "Frozen"].includes(o.status);
     return o.status === "Offered";
   });
+  if (section === "Completed") items.sort(compareNewestCompletion);
   const offeredTitle =
     section === "Available" && items.length > 0
       ? "Recurring quest offers"

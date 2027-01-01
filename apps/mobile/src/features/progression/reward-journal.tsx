@@ -148,10 +148,12 @@ function LoadedJournal({ state }: Readonly<{ state: State }>) {
       >
         Open your wardrobe
       </Link>
-      <Label>
-        Level up to earn room decorations. Rank up to unlock outfits and rooms.
-        Your custom quests earn XP toward both.
-      </Label>
+      {rewards.length > 0 && (
+        <Label>
+          Level up to earn room decorations. Rank up to unlock outfits and rooms.
+          Your custom quests earn XP toward both.
+        </Label>
+      )}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {["All rewards", "In progress", "Earned"].map((option) => (
           <Button
@@ -170,11 +172,16 @@ function LoadedJournal({ state }: Readonly<{ state: State }>) {
         <RewardCard key={reward.id} reward={reward} state={state} />
       ))}
       {rewards.length === 0 && (
-        <Label>
-          {filter === "Earned"
-            ? "No rewards earned yet. Explore All rewards to find a milestone you like."
-            : "No rewards to show in this view."}
-        </Label>
+        <>
+          <Label>
+            {filter === "Earned"
+              ? "No rewards earned yet. Complete quests to work toward your first milestone."
+              : "No rewards to show in this view."}
+          </Label>
+          {filter !== "All rewards" && state.entitlements.length > 0 && (
+            <Button title="See all milestones" onPress={() => setFilter("All rewards")} />
+          )}
+        </>
       )}
     </View>
   );

@@ -259,19 +259,22 @@ try {
     .fill("Browser adventurer");
   await activeRole(page, "button", { name: "Save name and continue", exact: true })
     .click();
-  await activeRole(page, "button", { name: "More editing options", exact: true })
+  // The traveler editor opens on Body; face shape and skin sit behind the Face
+  // tab's feature filters, and the editor's own button saves the traveler.
+  await activeRole(page, "tab", { name: "Face", exact: true }).click();
+  await activeRole(page, "button", { name: "Show face shape", exact: true })
     .click();
-  await activeRole(page, "tab", { name: "Body", exact: true }).click();
   await activeRole(page, "radio", { name: /^(Selected: )?Face: Oval$/ }).click();
+  await activeRole(page, "button", { name: "Show skin", exact: true }).click();
   await activeRole(page, "radio", { name: "Skin tone: Tone 6", exact: true })
     .click();
   await activeRole(page, "tab", { name: "Hair", exact: true }).click();
   await activeRole(page, "radio", { name: "Hair color: Silver", exact: true })
     .click();
-  await activeRole(page, "tab", { name: "Clothes", exact: true }).click();
+  await activeRole(page, "tab", { name: "Outfit", exact: true }).click();
   await activeRole(page, "button", { name: /^(Selected preview: )?Field shirt$/ })
     .click();
-  await activeRole(page, "button", { name: "Continue", exact: true })
+  await activeRole(page, "button", { name: "Use this traveler", exact: true })
     .click();
   await activeRole(page, "checkbox", { name: "Work & Purpose", exact: true })
     .click();
